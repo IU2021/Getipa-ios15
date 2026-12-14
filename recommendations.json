@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "owner": "sngxpro3",
+      "repo": "t9-dialer",
+      "note": "少年歌行pro 自研的 T9 拼音拨号器，首字母与全拼双方案找联系人，侧载党必备。",
+      "category": "工具",
+      "order": 1
+    },
+    {
+      "owner": "ccch1mneyyy",
+      "repo": "dsh-go",
+      "note": "DeepSeek Harness 装进口袋：手机本机运行，也能遥控你的电脑，AI 编程随时随地；iOS 版仍在真机测试中。",
+      "category": "AI工具",
+      "order": 2
+    },
+    {
+      "owner": "YangJiiii",
+      "repo": "blobswap",
+      "note": "iOS 17.0–27.3 沙盒逃逸激活助手（hotd0g），为其他应用开启沙盒外文件访问；需带 Siri 权限的付费证书，免费证书不可用。 hotd0g v1.1 现已更新。只需激活一次，之后使用 hotd0g 的工具就无需使用与你的签名证书绑定的精确 Bundle ID。",
+      "category": "系统工具",
+      "order": 3
+    },
+    {
+      "owner": "LinkPass888",
+      "repo": "AirBeep",
+      "note": "自定义 iPhone 录音提示音，通话录音不再尴尬出声，小而美的侧载工具。",
+      "category": "工具",
+      "order": 4
+    },
+    {
+      "owner": "huami1314",
+      "repo": "WCLab",
+      "note": "微信实验室：在 iPhone 上开关微信灰度实验，不注入、不重签、不越狱。",
+      "category": "微信工具",
+      "order": 5
+    },
+    {
+      "owner": "mengangs",
+      "repo": "ipadn",
+      "note": "经典 App Store IPA 下载安装器，抓取应用安装包与旧版本的好帮手。",
+      "category": "下载工具",
+      "order": 6
+    },
+    {
+      "owner": "kolbicz",
+      "repo": "WQFiles",
+      "note": "免越狱文件浏览器，应用数据管理与缓存清理，iOS 15 到 27 都能用。",
+      "category": "文件管理",
+      "order": 7
+    },
+    {
+      "owner": "huami1314",
+      "repo": "Facet",
+      "note": "钱包卡面、状态栏与系统界面自定义美化，让 iPhone 更有个性。",
+      "category": "系统美化",
+      "order": 8
+    },
+    {
+      "owner": "iiranlin",
+      "repo": "CatLoc",
+      "note": "iPhone 虚拟定位工具，支持外设硬件定位，位置随心切换。",
+      "category": "虚拟定位",
+      "order": 9
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+Getipa iOS 15 版云编译 —— 修正版源码包（2026-12-14 下午重打）
+
+上午那个包有个坑：解压后多套了一层 Getipa-src 文件夹，
+要是把整个文件夹传上 GitHub，.github 编译脚本不在仓库根目录，
+GitHub 识别不到，Actions 里什么都不会跑。这个包已经改成平铺结构，
+只留一个编译脚本（原来两个会同时跑、其中一个还可能报红）。
+
+正确传法（关键就一句：传“里面的东西”，不要传外层文件夹）：
+1. 解压这个 zip，打开解压出来的文件夹。
+2. 显示隐藏文件（Windows 文件资源管理器勾“隐藏的项目”；
+   Mac 按 Cmd+Shift+.），确认能看到 .github 文件夹。
+3. 全选里面的全部内容（Getipa、Getipa.xcodeproj、GetipaTests、
+   .github、README.md 等），拖到 GitHub 仓库的上传页面
+   （仓库页 Add file -> Upload files）。
+4. 提交前检查：仓库根目录应该直接能看到 Getipa.xcodeproj 和 .github。
+   如果根目录只有一个文件夹，说明传错了，删掉重传。
+5. 点 Commit changes。上传到 main 分支会自动触发编译，
+   不用再手动点 Run workflow（想手动跑也可以：Actions ->
+   Build iOS15 IPA -> Run workflow）。
+6. 等几分钟变绿，点进那次运行，底部 Artifacts 下载
+   Getipa-ios15-unsigned，里面就是 iOS 15 未签名 IPA，拿去签名安装。
+
+要是 .github 怎么都传不上去：仓库页 Add file -> Create new file，
+文件名填 .github/workflows/build-ios15.yml，
+内容把本包里同名文件打开全选复制粘贴进去，提交即可，其余文件照常上传。
+
+注意：这个包还没真机验证过不闪退——源码已把部署目标降到 15.0、
+NavigationStack 换成 NavigationView、删掉 iOS 16 接口，
+但最终要等云编译出包、你装上 iOS 15 机器试了才算数。
+编译要是报红，把 Actions 里红的那一步截图发回来。
