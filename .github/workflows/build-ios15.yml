@@ -1,0 +1,54 @@
+name: Build iOS15 IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Check project files are at repo root
+        run: |
+          set -e
+          if [ ! -f Getipa.xcodeproj/project.pbxproj ]; then
+            echo "ERROR: Getipa.xcodeproj is not at the repo root."
+            ls -la
+            exit 1
+          fi
+          grep -m1 IPHONEOS_DEPLOYMENT_TARGET Getipa.xcodeproj/project.pbxproj
+
+      - name: Build unsigned .app (iOS 15 deployment target)
+        run: |
+          set -e
+          xcodebuild \
+            -project Getipa.xcodeproj \
+            -target Getipa \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CONFIGURATION_BUILD_DIR="$PWD/build/Release-iphoneos" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          ls -lh build/Release-iphoneos/Getipa.app
+
+      - name: Package unsigned IPA
+        run: |
+          set -e
+          rm -rf Payload Getipa-ios15-unsigned.ipa
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/Getipa.app Payload/
+          zip -r Getipa-ios15-unsigned.ipa Payload
+          ls -lh Getipa-ios15-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Getipa-ios15-unsigned
+          path: Getipa-ios15-unsigned.ipa
+          retention-days: 7
