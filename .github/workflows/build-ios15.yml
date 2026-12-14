@@ -1,54 +1,41 @@
-name: Build iOS15 IPA
-
+name: Build iPadn iOS15
 on:
   workflow_dispatch:
   push:
     branches: [main]
-
 jobs:
   build:
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
-      - name: Check out
-        uses: actions/checkout@v4
-
-      - name: Check project files are at repo root
+      - name: Clone iPadn v2.3.5 free version
+        run: git clone --depth 1 https://github.com/mengangs/ipadn src
+      - name: Patch to iOS 15
+        working-directory: src
         run: |
-          set -e
-          if [ ! -f Getipa.xcodeproj/project.pbxproj ]; then
-            echo "ERROR: Getipa.xcodeproj is not at the repo root."
-            ls -la
-            exit 1
-          fi
-          grep -m1 IPHONEOS_DEPLOYMENT_TARGET Getipa.xcodeproj/project.pbxproj
-
-      - name: Build unsigned .app (iOS 15 deployment target)
-        run: |
-          set -e
-          xcodebuild \
-            -project Getipa.xcodeproj \
-            -target Getipa \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            CONFIGURATION_BUILD_DIR="$PWD/build/Release-iphoneos" \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            build
-          ls -lh build/Release-iphoneos/Getipa.app
-
-      - name: Package unsigned IPA
-        run: |
-          set -e
-          rm -rf Payload Getipa-ios15-unsigned.ipa
-          mkdir -p Payload
-          cp -R build/Release-iphoneos/Getipa.app Payload/
-          zip -r Getipa-ios15-unsigned.ipa Payload
-          ls -lh Getipa-ios15-unsigned.ipa
-
-      - name: Upload unsigned IPA
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 16.0/IPHONEOS_DEPLOYMENT_TARGET = 15.0/g' iPadn-iOS/iPadn.xcodeproj/project.pbxproj
+          grep -rl "NavigationStack" iPadn-iOS/iPadn --include="*.swift" | xargs sed -i '' 's/NavigationStack/NavigationView/g'
+          python3 - <<'PYEOF'
+          import re,pathlib
+          for p in list(pathlib.Path('iPadn-iOS/iPadn').rglob('*.swift'))+list(pathlib.Path('iPadn-iOS/iPadnLiveActivity').rglob('*.swift')):
+              s=p.read_text(); orig=s
+              s=re.sub(r'\.scrollContentBackground\([^)]*\)','',s)
+              s=re.sub(r'\.toolbarBackground\([^)]*\)','',s)
+              s=re.sub(r'\.presentationDetents\(\[[^\]]*\]\)','',s)
+              s=re.sub(r'\.presentationDragIndicator\([^)]*\)','',s)
+              s=s.replace('Grid(horizontalSpacing: 8, verticalSpacing: 8)','VStack(spacing: 8)').replace('GridRow','HStack')
+              if s!=orig: p.write_text(s)
+          PYEOF
+      - name: Build unsigned IPA
+        working-directory: src/iPadn-iOS
+        run: bash scripts/build_unsigned_ipa.sh 2>&1 | tee ../../build.log; test ${PIPESTATUS[0]} -eq 0
+      - name: Upload build log
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Getipa-ios15-unsigned
-          path: Getipa-ios15-unsigned.ipa
-          retention-days: 7
+          name: build-log
+          path: build.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iPadn-ios15-unsigned
+          path: src/iPadn-iOS/build/*.ipa
