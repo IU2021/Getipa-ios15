@@ -192,12 +192,51 @@ struct TrackedItem: Codable, Hashable, Identifiable {
     /// 暂停监控：留在列表里但不检查更新、不发通知，可一键恢复。
     /// 旧持久化数据没有此字段，解码时默认 false（见下方自定义 init）。
     var isPaused: Bool = false
+    /// 是否监控更新：与收藏解耦。取消监控后若已收藏，条目保留在收藏段
+    /// （灰显「未监控」），但不进更新段、不检查、不通知、不计角标，
+    /// 可一键恢复；未收藏时取消监控直接移除条目。
+    /// 旧持久化数据没有此字段，解码时默认 true（见下方自定义 init）。
+    var isMonitoring: Bool = true
+    /// 软件源条目字段（v1.1.0 新增，全部可选，旧 tracked.json 缺失时为 nil）：
+    /// sourceKind 为 SourceKind 原始值（json/web/direct），sourceURL 为源地址，
+    /// sourceAppKey 为源内稳定键，sourceDownloadURL 为已知版本下载链接，
+    /// known/latestFingerprint 为文件指纹（无版本号时靠它判断更新）。
+    var sourceKind: String? = nil
+    var sourceURL: String? = nil
+    var sourceAppKey: String? = nil
+    var bundleIdentifier: String? = nil
+    var sourceDownloadURL: String? = nil
+    var knownFingerprint: String? = nil
+    var latestFingerprint: String? = nil
+
+    /// 是否软件源条目（与 GitHub 条目区分：不走 GitHub API、不进仓库详情）。
+    var isSourceItem: Bool { sourceURL != nil }
 
     /// Getipa 自身仓库 ID（默认监控，不可暂停/取消）。
     static let selfID = "sngxpro3/getipa"
     var isSelf: Bool { id == Self.selfID }
 
+    /// 是否正在实际检查更新（监控中且未暂停）。
+    var isActivelyMonitored: Bool { isMonitoring && !isPaused }
+
+    /// 无版本号的源条目 latestTag 占位文案（靠指纹判定，见 hasUpdate）。
+    static let sourceFileUpdatedTag = "文件已更新"
+
     var hasUpdate: Bool {
+        if isSourceItem {
+            // 指纹判定：已知与最新指纹都非空且不同 → 文件已更新。
+            if let knownFingerprint, !knownFingerprint.isEmpty,
+               let latestFingerprint, !latestFingerprint.isEmpty,
+               knownFingerprint != latestFingerprint {
+                return true
+            }
+            // 版本判定：两边都有真实版本号时按 TagCompare；
+            // 占位文案与空版本号不参与，避免无版本条目误报。
+            guard let latestTag, !latestTag.isEmpty,
+                  latestTag != Self.sourceFileUpdatedTag,
+                  !knownTag.isEmpty else { return false }
+            return TagCompare.isUpdate(latest: latestTag, known: knownTag)
+        }
         guard let latestTag else { return false }
         return TagCompare.isUpdate(latest: latestTag, known: knownTag)
     }
@@ -208,10 +247,14 @@ extension TrackedItem {
         case owner, repo, repoFullName, avatarURL, isFavorite, knownTag
         case knownAssetName, knownDigest, latestTag, latestAssetName
         case latestAssetURL, latestAssetSize, latestDigest, latestPublishedAt
-        case lastCheckedAt, isPaused
+        case lastCheckedAt, isPaused, isMonitoring
+        case sourceKind, sourceURL, sourceAppKey, bundleIdentifier
+        case sourceDownloadURL, knownFingerprint, latestFingerprint
     }
 
-    /// 兼容旧版 tracked.json：isPaused 缺失时默认 false，其余字段照常。
+    /// 兼容旧版 tracked.json：isPaused 缺失时默认 false，
+    /// isMonitoring 缺失时默认 true（旧条目都在监控中），其余字段照常。
+    /// 编码走合成实现 + 上面的 CodingKeys，新字段会一并写出。
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         owner = try c.decode(String.self, forKey: .owner)
@@ -230,6 +273,35 @@ extension TrackedItem {
         latestPublishedAt = try c.decodeIfPresent(Date.self, forKey: .latestPublishedAt)
         lastCheckedAt = try c.decodeIfPresent(Date.self, forKey: .lastCheckedAt)
         isPaused = try c.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false
+        isMonitoring = try c.decodeIfPresent(Bool.self, forKey: .isMonitoring) ?? true
+        // v1.1.0 软件源字段：旧数据缺失时全部为 nil（GitHub 条目）。
+        sourceKind = try c.decodeIfPresent(String.self, forKey: .sourceKind)
+        sourceURL = try c.decodeIfPresent(String.self, forKey: .sourceURL)
+        sourceAppKey = try c.decodeIfPresent(String.self, forKey: .sourceAppKey)
+        bundleIdentifier = try c.decodeIfPresent(String.self, forKey: .bundleIdentifier)
+        sourceDownloadURL = try c.decodeIfPresent(String.self, forKey: .sourceDownloadURL)
+        knownFingerprint = try c.decodeIfPresent(String.self, forKey: .knownFingerprint)
+        latestFingerprint = try c.decodeIfPresent(String.self, forKey: .latestFingerprint)
+    }
+}
+
+/// 软件源监控条目的稳定身份：owner 固定 "source"，
+/// repo 为 sourceURL + appKey 的 FNV-1a 64 位哈希 hex 前 16 位，
+/// 同一源同一应用永远生成同一 slug（与 TrackedItem.id 拼接规则一致）。
+enum SourceTrackedID {
+    static let owner = "source"
+
+    static func repoSlug(sourceURL: String, appKey: String) -> String {
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in (sourceURL + "\u{1}" + appKey).utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x100000001b3
+        }
+        return String(format: "%016llx", hash)
+    }
+
+    static func itemID(sourceURL: String, appKey: String) -> String {
+        "\(owner)/\(repoSlug(sourceURL: sourceURL, appKey: appKey))"
     }
 }
 
@@ -369,6 +441,105 @@ enum MirrorApplier {
         guard !trimmed.isEmpty else { return urlString }
         if urlString.hasPrefix(trimmed) { return urlString }
         return trimmed + urlString
+    }
+}
+
+// MARK: - 纯逻辑：热门精选粗分类推断
+
+/// 热门精选筛选用的粗分类。GitHub 项目没有统一类目，只能按
+/// topics / 仓库名 / 描述关键词推断；推断不出或多类打平归「其他」，宁缺毋滥。
+enum HotCategory: String, CaseIterable, Identifiable {
+    case all = "全部"
+    case tool = "工具"
+    case media = "影音"
+    case game = "游戏"
+    case system = "系统"
+    case other = "其他"
+
+    var id: String { rawValue }
+}
+
+enum HotCategoryClassifier {
+    private static let keywords: [HotCategory: [String]] = [
+        .game: ["game", "games", "gaming", "emulator", "retro", "gamepad",
+                "nintendo", "playstation", "psp", "游戏", "模拟器", "手柄"],
+        .media: ["video", "music", "audio", "player", "streaming", "media",
+                 "photo", "camera", "reader", "ebook", "manga", "anime",
+                 "影音", "视频", "音乐", "播放器", "直播", "相册", "漫画", "小说", "阅读"],
+        .system: ["jailbreak", "tweak", "system", "rootless", "wallpaper",
+                  "location", "越狱", "系统", "插件", "壁纸", "美化", "状态栏", "虚拟定位"],
+        .tool: ["tool", "tools", "utility", "utilities", "download", "downloader",
+                "converter", "editor", "dialer", "keyboard", "browser", "manager",
+                "工具", "下载", "转换", "编辑", "拨号", "键盘", "浏览器", "文件管理"],
+    ]
+
+    /// topics 命中权重 2，仓库名/描述命中权重 1；最高分不唯一或为 0 时归「其他」。
+    /// 语言只对强信号（GDScript 游戏脚本）计分，其余语言不作为分类依据。
+    static func classify(topics: [String]?, language: String?,
+                         name: String, description: String?) -> HotCategory {
+        var scores: [HotCategory: Int] = [:]
+        let topicText = (topics ?? []).joined(separator: " ")
+        for (category, words) in keywords {
+            var score = 0
+            for word in words {
+                if matches(word, in: topicText) { score += 2 }
+                if matches(word, in: name) { score += 1 }
+                if let description, matches(word, in: description) { score += 1 }
+            }
+            if score > 0 { scores[category] = score }
+        }
+        if language?.lowercased() == "gdscript" {
+            scores[.game, default: 0] += 2
+        }
+        guard let best = scores.values.max(), best > 0 else { return .other }
+        let winners = scores.filter { $0.value == best }.map { $0.key }
+        return winners.count == 1 ? winners[0] : .other
+    }
+
+    static func classify(item: StoreItem) -> HotCategory {
+        classify(topics: item.repo.topics, language: item.repo.language,
+                 name: item.repo.name, description: item.repo.description)
+    }
+
+    /// 英文关键词按词元匹配（避免 "nes" 命中 "business" 这类误判，
+    /// 允许词元以关键词开头如 emulators）；中文关键词按子串匹配。
+    private static func matches(_ keyword: String, in text: String) -> Bool {
+        let lowerText = text.lowercased()
+        let lowerKeyword = keyword.lowercased()
+        if lowerKeyword.unicodeScalars.contains(where: { $0.value > 127 }) {
+            return lowerText.contains(lowerKeyword)
+        }
+        let tokens = lowerText.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        return tokens.contains { $0 == lowerKeyword || $0.hasPrefix(lowerKeyword) }
+    }
+}
+
+// MARK: - 纯逻辑：自更新弹窗策略
+
+/// 打开 App 时是否弹自更新提醒：
+/// - 最新 tag 不比当前版本新：不弹；
+/// - 该版本被「跳过」：永不弹（下个版本 tag 不同，自然恢复提醒）；
+/// - 该版本今天已点「稍后」：今天不弹，明天恢复。
+enum SelfUpdatePromptPolicy {
+    static func shouldPrompt(latestTag: String?, currentTag: String,
+                             skippedTag: String?,
+                             snoozedTag: String?, snoozedDay: String?,
+                             today: String) -> Bool {
+        guard let latestTag,
+              TagCompare.isUpdate(latest: latestTag, known: currentTag) else {
+            return false
+        }
+        if skippedTag == latestTag { return false }
+        if snoozedTag == latestTag && snoozedDay == today { return false }
+        return true
+    }
+
+    /// 本地日期串 yyyy-MM-dd，用作「稍后」的天粒度标记。
+    static func dayString(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
     }
 }
 

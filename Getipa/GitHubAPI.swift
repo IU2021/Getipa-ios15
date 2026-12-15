@@ -7,6 +7,11 @@ enum GitHubAPIError: LocalizedError {
     case network(String)
     case decoding
 
+    var isRateLimited: Bool {
+        if case .rateLimited = self { return true }
+        return false
+    }
+
     var errorDescription: String? {
         switch self {
         case .rateLimited(let resetAt):
@@ -14,9 +19,9 @@ enum GitHubAPIError: LocalizedError {
                 let formatter = DateFormatter()
                 formatter.locale = Locale(identifier: "zh_CN")
                 formatter.dateFormat = "HH:mm"
-                return "GitHub API 额度已用完（未登录每小时 60 次），约 \(formatter.string(from: resetAt)) 后恢复。可以在「设置」里填 GitHub Token 提高额度，或稍后再试。"
+                return "GitHub API 额度已用完（未登录每小时 60 次），约 \(formatter.string(from: resetAt)) 后恢复。到「设置 → GitHub Token」填入 Token 可提高到每小时 5000 次（设置页有教程），或稍后再试。"
             }
-            return "GitHub API 额度已用完（未登录每小时 60 次）。可以在「设置」里填 GitHub Token 提高额度，或稍后再试。"
+            return "GitHub API 额度已用完（未登录每小时 60 次）。到「设置 → GitHub Token」填入 Token 可提高到每小时 5000 次（设置页有教程），或稍后再试。"
         case .notFound:
             return "没有找到这个仓库或 Release，请确认链接是否正确。"
         case .http(let code):
@@ -54,7 +59,7 @@ final class GitHubAPI {
     private func makeRequest(url: URL) -> URLRequest {
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("Getipa/1.0.7 (iOS; +https://github.com/sngxpro3/Getipa)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Getipa/1.1.0 (iOS; +https://github.com/sngxpro3/Getipa)", forHTTPHeaderField: "User-Agent")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         if let token = KeychainStore.loadToken() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -88,12 +93,21 @@ final class GitHubAPI {
         case 404:
             throw GitHubAPIError.notFound
         case 403, 429:
+            // 限额识别：剩余为 0、429、Retry-After，或响应体含 rate limit 语义
+            // （含 secondary rate limit）。普通 403（如权限不足）不误判为限额。
             let remaining = http.value(forHTTPHeaderField: "x-ratelimit-remaining")
-            if remaining == "0" || http.statusCode == 429 {
+            let bodyText = String(data: data, encoding: .utf8)?.lowercased() ?? ""
+            let isRateLimited = remaining == "0" || http.statusCode == 429
+                || http.value(forHTTPHeaderField: "retry-after") != nil
+                || bodyText.contains("rate limit")
+            if isRateLimited {
                 var resetAt: Date?
                 if let reset = http.value(forHTTPHeaderField: "x-ratelimit-reset"),
                    let seconds = TimeInterval(reset) {
                     resetAt = Date(timeIntervalSince1970: seconds)
+                } else if let retryAfter = http.value(forHTTPHeaderField: "retry-after"),
+                          let seconds = TimeInterval(retryAfter) {
+                    resetAt = Date().addingTimeInterval(seconds)
                 }
                 throw GitHubAPIError.rateLimited(resetAt: resetAt)
             }
@@ -230,7 +244,7 @@ final class GitHubAPI {
     func fetchRecommendations() async throws -> [Recommendation] {
         let url = URL(string: "https://raw.githubusercontent.com/sngxpro3/Getipa/main/recommendations.json")!
         var request = URLRequest(url: url)
-        request.setValue("Getipa/1.0.7 (iOS)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Getipa/1.1.0 (iOS)", forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 15
         let data: Data
         let response: URLResponse

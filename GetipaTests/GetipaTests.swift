@@ -122,4 +122,64 @@ final class GetipaTests: XCTestCase {
         let mirrored = "https://m.example.com/" + url
         XCTAssertEqual(MirrorApplier.apply(prefix: "https://m.example.com/", enabled: true, to: mirrored), mirrored)
     }
+
+    // MARK: - 热门粗分类推断
+
+    func testHotCategoryClassifier() {
+        // topics 强信号
+        XCTAssertEqual(HotCategoryClassifier.classify(
+            topics: ["emulator", "ios"], language: "Swift",
+            name: "RetroArch", description: nil), .game)
+        XCTAssertEqual(HotCategoryClassifier.classify(
+            topics: ["video-player"], language: nil,
+            name: "KSPlayer", description: "A video player"), .media)
+        // 名称/描述中文关键词
+        XCTAssertEqual(HotCategoryClassifier.classify(
+            topics: nil, language: nil,
+            name: "T9Dialer", description: "T9 拼音拨号器"), .tool)
+        XCTAssertEqual(HotCategoryClassifier.classify(
+            topics: nil, language: nil,
+            name: "CatLoc", description: "虚拟定位工具"), .other) // 系统/工具打平归其他
+        XCTAssertEqual(HotCategoryClassifier.classify(
+            topics: ["jailbreak", "tweak"], language: nil,
+            name: "SomeTweak", description: nil), .system)
+        // 推断不出归其他；英文词元匹配避免子串误判
+        XCTAssertEqual(HotCategoryClassifier.classify(
+            topics: nil, language: "Swift",
+            name: "BusinessApp", description: "A business client"), .other)
+        XCTAssertEqual(HotCategoryClassifier.classify(
+            topics: nil, language: "GDScript",
+            name: "MyProject", description: nil), .game)
+    }
+
+    // MARK: - 自更新弹窗策略
+
+    func testSelfUpdatePromptPolicy() {
+        let today = "2026-12-15"
+        // 有新版且未稍后/跳过：弹
+        XCTAssertTrue(SelfUpdatePromptPolicy.shouldPrompt(
+            latestTag: "v1.0.8", currentTag: "v1.0.7",
+            skippedTag: nil, snoozedTag: nil, snoozedDay: nil, today: today))
+        // 无新版：不弹
+        XCTAssertFalse(SelfUpdatePromptPolicy.shouldPrompt(
+            latestTag: "v1.0.7", currentTag: "v1.0.7",
+            skippedTag: nil, snoozedTag: nil, snoozedDay: nil, today: today))
+        XCTAssertFalse(SelfUpdatePromptPolicy.shouldPrompt(
+            latestTag: nil, currentTag: "v1.0.7",
+            skippedTag: nil, snoozedTag: nil, snoozedDay: nil, today: today))
+        // 跳过此版本：不弹；下个版本恢复
+        XCTAssertFalse(SelfUpdatePromptPolicy.shouldPrompt(
+            latestTag: "v1.0.8", currentTag: "v1.0.7",
+            skippedTag: "v1.0.8", snoozedTag: nil, snoozedDay: nil, today: today))
+        XCTAssertTrue(SelfUpdatePromptPolicy.shouldPrompt(
+            latestTag: "v1.0.9", currentTag: "v1.0.7",
+            skippedTag: "v1.0.8", snoozedTag: nil, snoozedDay: nil, today: today))
+        // 稍后：当天不弹，明天弹
+        XCTAssertFalse(SelfUpdatePromptPolicy.shouldPrompt(
+            latestTag: "v1.0.8", currentTag: "v1.0.7",
+            skippedTag: nil, snoozedTag: "v1.0.8", snoozedDay: today, today: today))
+        XCTAssertTrue(SelfUpdatePromptPolicy.shouldPrompt(
+            latestTag: "v1.0.8", currentTag: "v1.0.7",
+            skippedTag: nil, snoozedTag: "v1.0.8", snoozedDay: "2026-12-14", today: today))
+    }
 }

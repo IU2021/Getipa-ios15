@@ -9,10 +9,10 @@
       "order": 1
     },
     {
-      "owner": "ccch1mneyyy",
-      "repo": "dsh-go",
-      "note": "DeepSeek Harness 装进口袋：手机本机运行，也能遥控你的电脑，AI 编程随时随地；iOS 版仍在真机测试中。",
-      "category": "AI工具",
+      "owner": "Alex0510",
+      "repo": "ipadn",
+      "note": "原版 ipadn 的二改项目，持续更新维护：App Store IPA 搜索下载，支持历史版本与已下架应用抓取。",
+      "category": "下载工具",
       "order": 2
     },
     {

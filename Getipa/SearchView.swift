@@ -102,6 +102,7 @@ final class SearchViewModel: ObservableObject {
 
 struct SearchView: View {
     @StateObject private var viewModel = SearchViewModel()
+    @ObservedObject private var settings = AppSettings.shared
     @State private var showClearHistoryConfirm = false
 
     var body: some View {
@@ -165,6 +166,12 @@ struct SearchView: View {
                 get: { viewModel.errorMessage != nil },
                 set: { if !$0 { viewModel.errorMessage = nil } }
             )) {
+                if (viewModel.errorMessage ?? "").contains("额度") {
+                    Button("去设置填 Token") {
+                        viewModel.errorMessage = nil
+                        settings.selectedTab = 4
+                    }
+                }
                 Button("知道了", role: .cancel) { viewModel.errorMessage = nil }
             } message: {
                 Text(viewModel.errorMessage ?? "")

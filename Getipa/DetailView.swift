@@ -9,8 +9,15 @@ struct DetailView: View {
 
     @ObservedObject private var library = LibraryStore.shared
     @ObservedObject private var downloads = DownloadManager.shared
-    @State private var releases: [GHRelease] = []
-    @State private var isLoadingReleases = false
+    /// 历史版本 sheet 状态：打开时才拉取（perPage 100，与更新页手动确认版本一致），
+    /// 不在进详情页时额外消耗 API 额度。
+    @State private var showHistory = false
+    @State private var historyReleases: [GHRelease] = []
+    @State private var isLoadingHistory = false
+    @State private var historyLoaded = false
+    @State private var historyError: String?
+    /// 复制直链的内联反馈（sheet 内弹 alert 会与 sheet 呈现冲突，改图标打勾）。
+    @State private var copiedAssetID: Int?
     @State private var copiedMessage: String?
     @State private var notesExpanded = false
     @State private var showTranslation = false
@@ -45,7 +52,12 @@ struct DetailView: View {
         .navigationTitle(item.repo.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                // 项目分享：文本含项目名、GitHub 链接与推荐语/简介（ShareLink iOS 16 可用）。
+                CompatShareLink(item: shareText) {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("分享这个项目")
                 // 屏蔽按钮在收藏按钮旁边：屏蔽后永不主动出现在热门精选，
                 // 手动搜索仍可搜到；点选前弹窗确认防误触。
                 Button {
@@ -81,9 +93,11 @@ struct DetailView: View {
         } message: {
             Text("屏蔽后，\(item.repo.fullName) 将永不主动出现在热门精选；你仍可手动搜索到它。")
         }
+        .sheet(isPresented: $showHistory) {
+            historySheet
+        }
         .task {
             isBlocked = HotBlockStore.isBlocked(id: item.id)
-            await loadReleases()
         }
         .alert("提示", isPresented: Binding(
             get: { copiedMessage != nil },
@@ -149,38 +163,23 @@ struct DetailView: View {
 
     // MARK: - Release 与资产
 
+    /// 最新版默认突出显示（绿框 +「最新版」徽标）；全部历史版本进 sheet 按需拉取。
     private var releaseSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("IPA 下载")
-                    .font(.headline)
-                Spacer()
-                if isLoadingReleases {
-                    ProgressView().controlSize(.small)
-                }
+            Text("IPA 下载")
+                .font(.headline)
+            releaseCard(release: item.release, isLatest: true)
+            Button {
+                showHistory = true
+            } label: {
+                Label(historyLoaded
+                      ? "查看全部版本（共 \(historyReleases.count) 个）"
+                      : "查看全部版本 / 历史版本下载",
+                      systemImage: "clock.arrow.circlepath")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
             }
-            let shown = releases.isEmpty ? [item.release] : releases
-            ForEach(shown) { release in
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 6) {
-                        Badge(text: release.tagName, color: .indigo)
-                        if release.prerelease { Badge(text: "预发布", color: .orange) }
-                        Text(release.displayName)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                        Spacer()
-                        Text(Format.date(release.publishedAt))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(release.ipaAssets) { asset in
-                        assetRow(release: release, asset: asset)
-                    }
-                }
-                .padding(14)
-                .background(Color(.secondarySystemGroupedBackground),
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
+            .buttonStyle(.bordered)
             if !LCSign.isInstalled {
                 Label("未检测到 LCSign：一键转入不可用，可先下载到本地，再用你自己的签名工具处理。",
                       systemImage: "exclamationmark.triangle")
@@ -190,14 +189,151 @@ struct DetailView: View {
         }
     }
 
+    /// 单个版本的卡片：最新版区与历史版本 sheet 共用。
+    /// 无 IPA 资产的版本明确标注不可下载（历史列表会列出这类版本）。
+    private func releaseCard(release: GHRelease, isLatest: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Badge(text: release.tagName, color: .indigo)
+                if isLatest { Badge(text: "最新版", color: .green) }
+                if release.prerelease { Badge(text: "预发布", color: .orange) }
+                Text(release.displayName)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Spacer()
+                Text(Format.date(release.publishedAt))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if release.ipaAssets.isEmpty {
+                Label("无 IPA 资产，不可下载", systemImage: "nosign")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(release.ipaAssets) { asset in
+                    assetRow(release: release, asset: asset)
+                }
+            }
+        }
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            if isLatest {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color.green.opacity(0.55), lineWidth: 1.5)
+            }
+        }
+    }
+
+    // MARK: - 历史版本
+
+    /// 全部版本列表：含预发布（标注，不受设置里预发布开关影响，手动选择即知情），
+    /// 草稿不展示（公开不可下载，与更新页手动确认版本一致）；
+    /// 每个版本列其 IPA 资产，下载/转 LCSign/复制直链与最新版同一链路。
+    private var historySheet: some View {
+        NavigationView {
+            Group {
+                if !historyLoaded && historyError == nil {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("正在加载全部版本…")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let historyError, historyReleases.isEmpty {
+                    VStack(spacing: 14) {
+                        EmptyStateView(
+                            icon: "exclamationmark.triangle",
+                            title: "版本列表加载失败",
+                            message: historyError
+                        )
+                        Button("重试") {
+                            Task { await loadHistory() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if historyReleases.isEmpty {
+                    EmptyStateView(
+                        icon: "tag",
+                        title: "没有可显示的版本",
+                        message: "该仓库没有公开 Release。"
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 12) {
+                            if let historyError {
+                                // 已有列表时刷新失败：保留旧列表并提示，不整页报错。
+                                Label("刷新失败，显示的是上次加载的列表：\(historyError)",
+                                      systemImage: "exclamationmark.triangle")
+                                    .font(.caption)
+                                    .foregroundStyle(.orange)
+                            }
+                            ForEach(historyReleases) { release in
+                                releaseCard(release: release,
+                                            isLatest: release.id == item.release.id)
+                            }
+                            Text(historyFooterText)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .padding(.top, 2)
+                        }
+                        .padding()
+                    }
+                }
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("全部版本")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button {
+                        historyLoaded = false
+                        Task { await loadHistory() }
+                    } label: {
+                        if isLoadingHistory {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                    }
+                    .disabled(isLoadingHistory)
+                    .accessibilityLabel("重新加载版本列表")
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("完成") { showHistory = false }
+                }
+            }
+            .task {
+                await loadHistory()
+            }
+        }
+    }
+
+    private var historyFooterText: String {
+        var text = "共 \(historyReleases.count) 个版本，含预发布（已标注）。下载历史版本会进「已下载」记录；下载或转入旧版本不会把更新监控的已知版本改低，新版提醒不受影响。"
+        if historyReleases.count >= 100 {
+            text += "仅显示最近 100 个版本。"
+        }
+        return text
+    }
+
     private func assetRow(release: GHRelease, asset: GHAsset) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Image(systemName: "shippingbox.fill").foregroundStyle(.indigo)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(asset.name)
-                        .font(.subheadline.weight(.medium))
-                        .lineLimit(2)
+                    HStack(spacing: 6) {
+                        Text(asset.name)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(2)
+                        if isDownloaded(release: release, asset: asset) {
+                            Badge(text: "已下载", color: .green)
+                        }
+                    }
                     Text("\(Format.fileSize(asset.size)) · \(Format.date(asset.updatedAt))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -221,8 +357,12 @@ struct DetailView: View {
                 HStack(spacing: 10) {
                     Button {
                         LCSign.importAsset(asset)
-                        // 转入即视为已处理该版本，同步更新监控的已知版本
-                        library.trackImported(item: item, release: release)
+                        // 转入最新版（或比最新版还新的预发布）即视为已处理该版本，
+                        // 同步更新监控的已知版本；转入历史旧版不登记，
+                        // 避免把 knownTag 改低或误标「已处理」而漏掉新版提醒。
+                        if shouldTrackImport(release: release) {
+                            library.trackImported(item: item, release: release)
+                        }
                     } label: {
                         Label("一键转入 LCSign", systemImage: "paperplane.fill")
                             .font(.subheadline.weight(.semibold))
@@ -241,9 +381,16 @@ struct DetailView: View {
 
                     Button {
                         UIPasteboard.general.string = asset.browserDownloadURL
-                        copiedMessage = "直链已复制。"
+                        copiedAssetID = asset.id
+                        Task {
+                            try? await Task.sleep(nanoseconds: 1_500_000_000)
+                            if copiedAssetID == asset.id { copiedAssetID = nil }
+                        }
                     } label: {
-                        Image(systemName: "link")
+                        Image(systemName: copiedAssetID == asset.id
+                              ? "checkmark" : "link")
+                            .foregroundStyle(copiedAssetID == asset.id
+                                             ? .green : .primary)
                     }
                     .buttonStyle(.bordered)
                     .accessibilityLabel("复制直链")
@@ -256,10 +403,48 @@ struct DetailView: View {
     }
 
     /// 下载登记需要对应版本的 release 信息。
+    /// 历史版本下载走同一入口：DownloadManager 完成后按该 tag 登记已下载记录，
+    /// LibraryStore 的已知版本只前进不后退，旧 tag 不会把 knownTag 改低。
     private func itemWith(release: GHRelease) -> StoreItem {
         StoreItem(repo: item.repo, release: release,
                   recommendationNote: item.recommendationNote,
                   recommendationCategory: item.recommendationCategory)
+    }
+
+    /// 转入 LCSign 后是否登记监控已知版本：
+    /// 最新版与比最新版还新的预发布登记；历史旧版不登记（见 assetRow 注释）。
+    /// 非数字 tag 无法可靠比较时 TagCompare 恒判「有更新」，保守地不登记旧版转入。
+    private func shouldTrackImport(release: GHRelease) -> Bool {
+        if release.id == item.release.id { return true }
+        return !TagCompare.isUpdate(latest: item.release.tagName, known: release.tagName)
+    }
+
+    /// 该版本资产是否已有本地下载记录（DownloadedItem.id 规则与 Models 一致）。
+    private func isDownloaded(release: GHRelease, asset: GHAsset) -> Bool {
+        let id = "\(item.repo.ownerLogin)/\(item.repo.repoName)/\(release.tagName)/\(asset.name)"
+            .lowercased()
+        return library.downloads.contains { $0.id == id }
+    }
+
+    // MARK: - 项目分享
+
+    /// 分享文本：项目名、推荐语（无则简介）、最新版本与 GitHub 链接。
+    private var shareText: String {
+        var lines = ["\(item.repo.name)（\(item.repo.fullName)）"]
+        if let note = item.recommendationNote, !note.isEmpty {
+            lines.append("少年歌行pro推荐：\(Self.truncated(note))")
+        } else if let description = item.repo.description, !description.isEmpty {
+            lines.append(Self.truncated(description))
+        }
+        lines.append("最新版本：\(item.release.tagName)")
+        lines.append("GitHub：\(item.repo.htmlURL)")
+        lines.append("用 Getipa 可下载 IPA 并一键转入 LCSign 签名安装。")
+        return lines.joined(separator: "\n")
+    }
+
+    private static func truncated(_ text: String, limit: Int = 200) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.count > limit ? String(trimmed.prefix(limit)) + "…" : trimmed
     }
 
     /// 说明粗略行数（按换行统计），决定是否需要折叠按钮。
@@ -320,6 +505,9 @@ struct DetailView: View {
 
     private var linksSection: some View {
         VStack(alignment: .leading, spacing: 8) {
+            CompatShareLink(item: shareText) {
+                Label("分享这个项目", systemImage: "square.and.arrow.up")
+            }
             if let url = URL(string: item.repo.htmlURL) {
                 Link(destination: url) {
                     Label("在 GitHub 查看仓库", systemImage: "safari")
@@ -336,18 +524,24 @@ struct DetailView: View {
         }
     }
 
-    private func loadReleases() async {
-        guard releases.isEmpty else { return }
-        isLoadingReleases = true
-        defer { isLoadingReleases = false }
-        if let list = try? await GitHubAPI.shared.releaseList(
-            owner: item.repo.ownerLogin, repo: item.repo.repoName, perPage: 10) {
-            let includePrerelease = AppSettings.shared.includePrerelease
-            releases = list.filter { release in
-                !release.draft
-                    && !release.ipaAssets.isEmpty
-                    && (includePrerelease || !release.prerelease || release.id == item.release.id)
-            }
+    /// 拉取全部版本（最近 100 个，GitHub 单页上限；与更新页手动确认版本同一方法）。
+    /// 含预发布与无 IPA 的版本（界面分别标注），只排除草稿。
+    /// 失败不影响最新版下载区，sheet 内可重试。
+    private func loadHistory() async {
+        guard !isLoadingHistory, !historyLoaded else { return }
+        isLoadingHistory = true
+        historyError = nil
+        defer { isLoadingHistory = false }
+        do {
+            let list = try await GitHubAPI.shared.releaseList(
+                owner: item.repo.ownerLogin, repo: item.repo.repoName, perPage: 100)
+            historyReleases = list.filter { !$0.draft }
+            historyLoaded = true
+        } catch is CancellationError {
+            // sheet 已关闭，静默；下次打开重新拉取。
+        } catch {
+            historyError = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
         }
     }
 }

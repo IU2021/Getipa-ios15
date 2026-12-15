@@ -26,6 +26,22 @@ enum LCSign {
         UIApplication.shared.open(url, options: [:], completionHandler: nil)
     }
 
+    /// 通用导入（软件源等非 GitHub 资产用）：与 importAsset 同逻辑，
+    /// 但镜像只对 github.com 链接套用——镜像站是 GitHub 加速前缀，
+    /// 套到第三方直链上只会拼出无效地址，故非 GitHub 链接原样传入。
+    @MainActor
+    static func importURLString(_ urlString: String, fileName: String, sha256Hex: String?) {
+        let host = URL(string: urlString)?.host?.lowercased() ?? ""
+        let isGitHub = host == "github.com" || host.hasSuffix(".github.com")
+        let effectiveURL = isGitHub ? AppSettings.shared.mirrored(urlString) : urlString
+        guard let url = LCSignURLBuilder.importURL(
+            downloadURL: effectiveURL,
+            fileName: fileName,
+            sha256Hex: sha256Hex
+        ) else { return }
+        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+    }
+
     /// 更新页用：按记录的最新资产信息转入。
     @MainActor
     static func importTrackedUpdate(_ item: TrackedItem) {

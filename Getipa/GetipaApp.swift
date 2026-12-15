@@ -10,13 +10,8 @@ struct GetipaApp: App {
 
     var body: some Scene {
         WindowGroup {
+            // 启动更新检查与自更新弹窗在 ContentView 的 task 中执行（每次启动一次）。
             ContentView()
-                .task {
-                    // 打开 App 时检查一次更新（有监控项目才请求通知权限）
-                    if !LibraryStore.shared.tracked.isEmpty {
-                        await LibraryStore.shared.checkForUpdates()
-                    }
-                }
         }
         .onChange(of: scenePhase) { phase in
             if phase == .background {

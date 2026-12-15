@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @ObservedObject private var settings = AppSettings.shared
@@ -8,10 +9,18 @@ struct SettingsView: View {
     @State private var showClearConfirm = false
     @State private var clearConfirmInput = ""
     @State private var message: String?
+    // 备份导出/导入
+    @State private var backupShareItem: ShareItem?
+    @State private var showBackupImporter = false
+    @State private var pendingImport: PendingBackupImport?
+    // 镜像测速
+    @State private var speedResults: [MirrorSpeedResult] = []
+    @State private var isSpeedTesting = false
+    @State private var speedTestTask: Task<Void, Never>?
 
     static var versionText: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.7"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "8"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "10"
         return "v\(version) (\(build))"
     }
 
@@ -81,6 +90,66 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    // 测速区常显：镜像未开启时也能先测再决定用不用。
+                    // 只测速不自动改设置，点「使用」/「一键使用最快镜像」才填入并开启。
+                    Button {
+                        if isSpeedTesting {
+                            speedTestTask?.cancel()
+                        } else {
+                            startMirrorSpeedTest()
+                        }
+                    } label: {
+                        if isSpeedTesting {
+                            HStack {
+                                ProgressView().controlSize(.small)
+                                Text("正在测速…点此取消")
+                            }
+                        } else {
+                            Label("测速（内置镜像\(settings.mirrorPrefix.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : " + 当前前缀")）",
+                                  systemImage: "speedometer")
+                        }
+                    }
+                    ForEach(speedResults) { result in
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(result.prefix)
+                                    .font(.subheadline.monospaced())
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Text(speedStatusText(result))
+                                    .font(.caption)
+                                    .foregroundStyle(speedStatusColor(result))
+                            }
+                            Spacer()
+                            if result.id == fastestSpeedResult?.id,
+                               result.successMilliseconds != nil {
+                                Text("最快")
+                                    .font(.caption2.weight(.semibold))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(Color.green.opacity(0.15), in: Capsule())
+                                    .foregroundStyle(.green)
+                            }
+                            if result.successMilliseconds != nil {
+                                Button("使用") {
+                                    useMirrorPrefix(result.prefix)
+                                }
+                                .font(.subheadline)
+                                .disabled(isSpeedTesting)
+                            }
+                        }
+                    }
+                    if let fastest = fastestSpeedResult, !isSpeedTesting {
+                        Button {
+                            useMirrorPrefix(fastest.prefix)
+                        } label: {
+                            Label("一键使用最快镜像（\(fastest.successMilliseconds ?? 0) ms）",
+                                  systemImage: "bolt.fill")
+                        }
+                    }
+                    Text("测速方法：逐个对镜像发小请求，只取 Getipa 最新 IPA 的前 64KB 计时（单个超时 8 秒），不下载完整文件。测速不会自动改设置，点「使用」才会填入前缀并开启镜像。结果只代表此刻的网络，镜像站限流或抽风时可能与实际下载速度不一致。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section("热门精选") {
@@ -122,6 +191,18 @@ struct SettingsView: View {
                     }
                 }
 
+                Section("提醒") {
+                    Toggle("下载完成提醒", isOn: $settings.downloadCompleteAlertEnabled)
+                        .onChange(of: settings.downloadCompleteAlertEnabled) { enabled in
+                            if enabled {
+                                NotificationManager.requestAuthorizationIfNeeded()
+                            }
+                        }
+                    Text("开启后，下载完成时发本地通知，App 在前台时弹窗提醒；关闭后下载完成不打扰，可在「已下载」查看。通知权限未授权时只保留前台弹窗，不会反复请求权限。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("存储") {
                     HStack {
                         Text("本地下载")
@@ -133,6 +214,45 @@ struct SettingsView: View {
                         showClearConfirm = true
                     }
                     .disabled(library.downloads.isEmpty)
+                }
+
+                Section("备份与恢复") {
+                    Button {
+                        exportBackup()
+                    } label: {
+                        Label("导出备份（JSON）", systemImage: "square.and.arrow.up")
+                    }
+                    Button {
+                        showBackupImporter = true
+                    } label: {
+                        Label("导入备份（JSON）", systemImage: "square.and.arrow.down")
+                    }
+                    .disabled(library.isCheckingUpdates)
+                    Text("备份包含收藏/监控条目、软件源、已屏蔽项目、搜索历史和主要设置（镜像开关与前缀、每页条数、预发布、下载完成提醒），不包含 GitHub Token，也不包含已下载的 IPA 文件。导出经分享页保存到「文件」等位置；导入按条目合并恢复（同项目/同软件源以导入为准，设置直接覆盖），不会清空本地现有数据，旧版（v1）备份也可导入。软件源、屏蔽与设置导入后即时生效；监控与搜索历史需导入后立即重启 Getipa 生效，重启前不要先下载、收藏或搜索，以免旧状态覆盖导入结果。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                // 分享页 / 文件选择 / 导入确认挂在备份区上，
+                // 避免与根视图已有的两个 alert 叠在同一层互相干扰。
+                .sheet(item: $backupShareItem) { share in
+                    ShareSheet(items: [share.url])
+                }
+                .fileImporter(isPresented: $showBackupImporter,
+                              allowedContentTypes: [.json],
+                              allowsMultipleSelection: false) { result in
+                    handleBackupFilePick(result)
+                }
+                .alert("导入备份？", isPresented: Binding(
+                    get: { pendingImport != nil },
+                    set: { if !$0 { pendingImport = nil } }
+                ), presenting: pendingImport) { pending in
+                    Button("合并恢复") {
+                        pendingImport = nil
+                        applyPendingImport(pending)
+                    }
+                    Button("取消", role: .cancel) { pendingImport = nil }
+                } message: { pending in
+                    Text(importConfirmationText(pending))
                 }
 
                 Section("使用说明") {
@@ -235,6 +355,161 @@ struct SettingsView: View {
             }
         }
     }
+    // MARK: - 备份导出 / 导入
+
+    @MainActor
+    private func exportBackup() {
+        do {
+            let url = try BackupManager.exportToTempFile(
+                settings: settings, library: library)
+            backupShareItem = ShareItem(url: url)
+        } catch {
+            message = (error as? LocalizedError)?.errorDescription
+                ?? "导出失败：\(error.localizedDescription)"
+        }
+    }
+
+    /// fileImporter 回调：读文件（安全域）→ 解析校验 → 弹确认，
+    /// 确认前不落盘任何数据。
+    @MainActor
+    private func handleBackupFilePick(_ result: Result<[URL], Error>) {
+        switch result {
+        case .failure(let error):
+            // 用户取消选择时系统也可能回调失败，静默即可。
+            let nsError = error as NSError
+            if nsError.domain == NSCocoaErrorDomain,
+               nsError.code == NSUserCancelledError {
+                return
+            }
+            message = "读取备份文件失败：\(error.localizedDescription)"
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let data = try Data(contentsOf: url)
+                let backup = try BackupManager.parse(data: data)
+                pendingImport = PendingBackupImport(
+                    backup: backup, fileName: url.lastPathComponent)
+            } catch let error as BackupError {
+                message = error.errorDescription
+            } catch {
+                message = "读取备份文件失败：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    @MainActor
+    private func importConfirmationText(_ pending: PendingBackupImport) -> String {
+        let backup = pending.backup
+        var lines = ["文件：\(pending.fileName)"]
+        if let exportedAt = backup.exportedAt {
+            lines.append("导出时间：\(Format.date(exportedAt))")
+        }
+        lines.append("将合并恢复：监控/收藏 \(backup.trackedItems.count) 条、"
+            + "软件源 \(backup.softwareSources.count) 个、"
+            + "屏蔽 \(backup.blockedRepos.count) 条、"
+            + "搜索历史 \(backup.searchHistory.count) 条，"
+            + "主要设置将被覆盖（GitHub Token 不受影响）。")
+        lines.append("同项目/同软件源以导入内容为准，本地独有条目保留，不会清空现有数据。"
+            + "软件源即时生效；导入后请立即重启 Getipa 使监控与搜索历史生效。")
+        return lines.joined(separator: "\n")
+    }
+
+    @MainActor
+    private func applyPendingImport(_ pending: PendingBackupImport) {
+        do {
+            let summary = try BackupManager.apply(
+                pending.backup, settings: settings, library: library)
+            message = summary
+                + "\n\n请立即重启 Getipa（从后台划掉后重新打开）使监控与搜索历史生效；"
+                + "重启前不要先下载、收藏或搜索，以免旧状态覆盖导入结果。"
+                + "软件源、屏蔽列表与设置已即时生效。"
+        } catch {
+            message = (error as? LocalizedError)?.errorDescription
+                ?? "导入失败：\(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - 镜像测速
+
+    @MainActor
+    private var fastestSpeedResult: MirrorSpeedResult? {
+        speedResults
+            .filter { $0.successMilliseconds != nil }
+            .min { ($0.successMilliseconds ?? .max) < ($1.successMilliseconds ?? .max) }
+    }
+
+    private func speedStatusText(_ result: MirrorSpeedResult) -> String {
+        let kind = result.isCustom ? "当前自定义 · " : "内置 · "
+        switch result.status {
+        case .pending:
+            return kind + "等待测速"
+        case .testing:
+            return kind + "测速中…"
+        case .success(let milliseconds):
+            return kind + "\(milliseconds) ms"
+        case .failure(let reason):
+            return kind + "失败：\(reason)"
+        }
+    }
+
+    private func speedStatusColor(_ result: MirrorSpeedResult) -> Color {
+        switch result.status {
+        case .success:
+            return .green
+        case .failure:
+            return .red
+        case .pending, .testing:
+            return .secondary
+        }
+    }
+
+    /// 逐个顺序测速（并行会互相抢带宽、结果失真），逐行刷新状态，可取消。
+    @MainActor
+    private func startMirrorSpeedTest() {
+        speedResults = MirrorSpeedTester.candidates(
+            currentPrefix: settings.mirrorPrefix)
+        isSpeedTesting = true
+        speedTestTask = Task {
+            for index in speedResults.indices {
+                if Task.isCancelled {
+                    markRemainingSpeedResultsCancelled(from: index)
+                    break
+                }
+                speedResults[index].status = .testing
+                let status = await MirrorSpeedTester.measure(
+                    prefix: speedResults[index].prefix)
+                // 测速期间用户可能已离开/取消，索引仍在结果数组范围内。
+                guard speedResults.indices.contains(index) else { break }
+                speedResults[index].status = status
+                if Task.isCancelled {
+                    markRemainingSpeedResultsCancelled(from: index + 1)
+                    break
+                }
+            }
+            isSpeedTesting = false
+            speedTestTask = nil
+        }
+    }
+
+    @MainActor
+    private func markRemainingSpeedResultsCancelled(from startIndex: Int) {
+        for index in speedResults.indices where index >= startIndex {
+            if case .success = speedResults[index].status { continue }
+            if case .failure = speedResults[index].status { continue }
+            speedResults[index].status = .failure("已取消")
+        }
+    }
+
+    /// 一键填入并开启镜像（测速本身不自动改设置，到这里才改）。
+    @MainActor
+    private func useMirrorPrefix(_ prefix: String) {
+        settings.mirrorPrefix = prefix
+        settings.mirrorEnabled = true
+        message = "已填入并开启镜像：\(prefix)"
+    }
+
     /// 长按二维码保存到相册（需 Info.plist 的 NSPhotoLibraryAddUsageDescription）。
     private func saveQRCodeToPhotos() {
         guard let image = UIImage(named: "WeChatQR") else {
@@ -246,6 +521,13 @@ struct SettingsView: View {
                               : "保存失败，请在系统设置中允许 Getipa 添加照片后重试。"
         }
     }
+}
+
+
+/// 已解析校验、等待用户确认合并恢复的备份。
+private struct PendingBackupImport {
+    let backup: GetipaBackup
+    let fileName: String
 }
 
 

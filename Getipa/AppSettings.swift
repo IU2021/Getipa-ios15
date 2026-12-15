@@ -22,6 +22,13 @@ final class AppSettings: ObservableObject {
             UserDefaults.standard.set(hotPageSize, forKey: "hotPageSize")
         }
     }
+    /// 下载完成提醒（本地通知 + 前台弹窗），默认开，用户可在设置关闭。
+    @Published var downloadCompleteAlertEnabled: Bool {
+        didSet { UserDefaults.standard.set(downloadCompleteAlertEnabled,
+                                           forKey: "downloadCompleteAlertEnabled") }
+    }
+    /// 当前 tab（0 商店 1 搜索 2 已下载 3 更新 4 设置），供限额提示等直达设置页。
+    @Published var selectedTab = 0
     /// 仅用于界面显示「已设置/未设置」，不回显完整 Token。
     @Published private(set) var hasToken: Bool
 
@@ -31,6 +38,9 @@ final class AppSettings: ObservableObject {
         mirrorPrefix = UserDefaults.standard.string(forKey: "mirrorPrefix") ?? ""
         let savedPageSize = UserDefaults.standard.integer(forKey: "hotPageSize")
         hotPageSize = savedPageSize == 0 ? 3 : min(10, max(3, savedPageSize))
+        // 默认开：未保存过时 object(forKey:) 为 nil，按 true 处理。
+        downloadCompleteAlertEnabled =
+            UserDefaults.standard.object(forKey: "downloadCompleteAlertEnabled") as? Bool ?? true
         hasToken = KeychainStore.loadToken() != nil
     }
 
@@ -75,4 +85,469 @@ enum MirrorExamples {
         "https://ghfast.top/",
         "https://gh-proxy.org/",
     ]
+}
+
+// MARK: - 镜像测速
+
+/// 单个镜像前缀的测速结果（设置页逐行展示）。
+struct MirrorSpeedResult: Identifiable {
+    enum Status {
+        case pending
+        case testing
+        case success(milliseconds: Int)
+        case failure(String)
+    }
+
+    let prefix: String
+    /// 是否为用户当前自定义前缀（非内置示例）。
+    let isCustom: Bool
+    var status: Status = .pending
+
+    var id: String { prefix }
+
+    var successMilliseconds: Int? {
+        if case .success(let ms) = status { return ms }
+        return nil
+    }
+}
+
+/// 镜像测速：对固定 Release 资产发小 Range 请求计时，只测速、不改下载逻辑。
+/// 测速不自动改设置，用户在设置页点「使用」/「一键使用最快镜像」才填入并开启，
+/// 避免测速顺手把下载路由切到用户没确认过的镜像。
+enum MirrorSpeedTester {
+    /// 固定测速目标：Getipa 自身最新 Release 的 IPA 资产（latest/download 跳转）。
+    /// 资产名与发版约定一致（Getipa-unsigned.ipa）；若以后改名，这里必须同步，
+    /// 否则所有镜像都会测出 HTTP 404（界面会如实显示状态码，便于分辨）。
+    static let testAssetURLString =
+        "https://github.com/sngxpro3/Getipa/releases/latest/download/Getipa-unsigned.ipa"
+    /// 只取前 64KB：足够分辨镜像快慢，又不真下载整个 IPA。
+    static let rangeByteCount = 65_536
+    static let timeout: TimeInterval = 8
+
+    /// 候选前缀：3 个内置示例 + 当前自定义前缀（非空且与内置不重复时追加）。
+    static func candidates(currentPrefix: String) -> [MirrorSpeedResult] {
+        var results = MirrorExamples.prefixes.map {
+            MirrorSpeedResult(prefix: $0, isCustom: false)
+        }
+        let custom = currentPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !custom.isEmpty, !MirrorExamples.prefixes.contains(custom) {
+            results.append(MirrorSpeedResult(prefix: custom, isCustom: true))
+        }
+        return results
+    }
+
+    /// 测单个前缀：前缀 + 固定资产 URL（与真实下载同一拼接规则 MirrorApplier），
+    /// Range 请求前 64KB，8 秒超时。成功要求 HTTP 200/206 且内容以 ZIP 头
+    /// （IPA 本质是 zip）开头，挡住镜像错误页/落地页冒充成功。
+    /// 服务器忽略 Range 返回整包时也会读完（Getipa IPA 约 1MB，可接受），
+    /// 耗时口径对各镜像一致。
+    static func measure(prefix: String) async -> MirrorSpeedResult.Status {
+        let urlString = MirrorApplier.apply(prefix: prefix, enabled: true,
+                                            to: testAssetURLString)
+        guard let url = URL(string: urlString),
+              url.scheme == "http" || url.scheme == "https" else {
+            return .failure("前缀格式无效")
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = timeout
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("bytes=0-\(rangeByteCount - 1)", forHTTPHeaderField: "Range")
+        request.setValue("Getipa mirror speed test", forHTTPHeaderField: "User-Agent")
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = timeout
+        configuration.timeoutIntervalForResource = timeout
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+
+        let start = Date()
+        do {
+            let (data, response) = try await session.data(for: request)
+            let elapsed = Int(Date().timeIntervalSince(start) * 1000)
+            guard let http = response as? HTTPURLResponse else {
+                return .failure("无 HTTP 响应")
+            }
+            guard http.statusCode == 200 || http.statusCode == 206 else {
+                return .failure("HTTP \(http.statusCode)")
+            }
+            guard data.count >= 4, data.prefix(2) == Data("PK".utf8) else {
+                return .failure("返回内容不是 IPA（可能是镜像错误页）")
+            }
+            return .success(milliseconds: elapsed)
+        } catch is CancellationError {
+            return .failure("已取消")
+        } catch let error as URLError {
+            switch error.code {
+            case .timedOut:
+                return .failure("超时（>\(Int(timeout)) 秒）")
+            case .cancelled:
+                return .failure("已取消")
+            default:
+                return .failure(error.localizedDescription)
+            }
+        } catch {
+            return .failure(error.localizedDescription)
+        }
+    }
+}
+
+// MARK: - 备份导出 / 导入
+
+/// 备份文件格式（JSON，version=2；导入兼容 version=1）：
+/// 收藏/监控条目（TrackedItem，含 isFavorite/isPaused 与软件源字段）、
+/// 软件源列表（SoftwareSource，v2 新增，v1 备份缺失按空处理）、屏蔽列表
+/// （id -> 仓库全名）、搜索历史（StoreItem 快照）、主要设置。
+/// 明确不导出 GitHub Token（钥匙串内容永不进备份），也不导出已下载的
+/// IPA 文件本身与下载记录（换机后重新下载即可，监控条目会带过去）。
+struct GetipaBackup: Codable {
+    static let currentVersion = 2
+    /// 导入 sanity 上限：正常使用远达不到，挡住误选的超大/无关 JSON。
+    static let maxTrackedItems = 5_000
+    static let maxBlockedRepos = 10_000
+    static let maxSearchHistory = 100
+    static let maxSoftwareSources = 500
+    static let maxFileBytes = 20_000_000
+
+    var version: Int
+    var exportedAt: Date?
+    /// 导出时的 App 版本，仅供人看，不参与导入校验。
+    var appVersion: String?
+    var trackedItems: [TrackedItem]
+    /// 软件源（v2 新增；解码缺失默认空，兼容 v1 备份导入）。
+    var softwareSources: [SoftwareSource] = []
+    var blockedRepos: [String: String]
+    var searchHistory: [StoreItem]
+    var settings: Settings
+
+    /// 主要设置。导入时字段缺失（nil）表示不覆盖该项，方便手工裁剪备份。
+    struct Settings: Codable {
+        var mirrorEnabled: Bool?
+        var mirrorPrefix: String?
+        var hotPageSize: Int?
+        var includePrerelease: Bool?
+        var downloadCompleteAlertEnabled: Bool?
+    }
+}
+
+extension GetipaBackup {
+    private enum CodingKeys: String, CodingKey {
+        case version, exportedAt, appVersion
+        case trackedItems, softwareSources, blockedRepos, searchHistory, settings
+    }
+
+    /// version 必填（校验是不是 Getipa 备份），其余缺失按空处理，
+    /// 未知字段（含误塞的 token 等）一律忽略，永不导入。
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decode(Int.self, forKey: .version)
+        exportedAt = try container.decodeIfPresent(Date.self, forKey: .exportedAt)
+        appVersion = try container.decodeIfPresent(String.self, forKey: .appVersion)
+        trackedItems = try container.decodeIfPresent(
+            [TrackedItem].self, forKey: .trackedItems) ?? []
+        softwareSources = try container.decodeIfPresent(
+            [SoftwareSource].self, forKey: .softwareSources) ?? []
+        blockedRepos = try container.decodeIfPresent(
+            [String: String].self, forKey: .blockedRepos) ?? [:]
+        searchHistory = try container.decodeIfPresent(
+            [StoreItem].self, forKey: .searchHistory) ?? []
+        settings = try container.decodeIfPresent(
+            Settings.self, forKey: .settings) ?? Settings()
+    }
+}
+
+enum BackupError: LocalizedError {
+    case fileTooLarge
+    case notABackup
+    case unsupportedVersion(Int)
+    case tooManyItems
+    case invalidMirrorPrefix
+    case corruptLocalData(String)
+    case updateCheckRunning
+    case writeFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .fileTooLarge:
+            return "文件过大，不像 Getipa 备份，已取消导入。"
+        case .notABackup:
+            return "无法识别这个文件：不是 Getipa 导出的备份 JSON（或文件已损坏）。"
+        case .unsupportedVersion(let version):
+            return "备份格式版本为 \(version)，当前 Getipa 只支持版本 1~\(GetipaBackup.currentVersion)，请升级 App 后再导入。"
+        case .tooManyItems:
+            return "备份条目数量异常，已取消导入。"
+        case .invalidMirrorPrefix:
+            return "备份里的镜像前缀不是 http(s) 链接，已取消导入。"
+        case .corruptLocalData(let name):
+            return "本地\(name)数据已损坏，无法生成完整备份，已取消导出，避免导出一份缺数据的备份。"
+        case .updateCheckRunning:
+            return "正在检查更新，请等检查结束后再导入，避免导入结果被检查结果覆盖。"
+        case .writeFailed(let detail):
+            return "写入失败：\(detail)"
+        }
+    }
+}
+
+/// 备份的组装 / 解析 / 合并恢复。
+///
+/// 持久化格式（与各 Store 现有实现保持一致，改那边时这里要同步）：
+/// - 监控条目：Documents/tracked.json，[TrackedItem]，ISO8601 日期
+///   （LibraryStore 私有 persistTracked，无公开的批量合并/重载 API）；
+/// - 搜索历史：Documents/search-history.json，[StoreItem]，ISO8601 日期，
+///   新在前、上限 100（SearchViewModel 私有 persistHistory，无共享实例）；
+/// - 屏蔽列表：UserDefaults "hotBlockedRepos" [id: 全名]，
+///   走 HotBlockStore 现有公开 API（loadAll/block），商店页出现时会刷新；
+/// - 设置：走 AppSettings 公开属性赋值，didSet 自动持久化并即时生效。
+///
+/// 软件源走 SourceStore.importSources 内存合并，即时生效；
+/// 因 LibraryStore / SearchViewModel 没有重载入口，导入的监控与历史是
+/// 直接合并写回上述文件，内存里的旧状态要重启 App 才刷新；重启前若先
+/// 下载/收藏/搜索，旧内存状态落盘会覆盖导入结果，界面文案已明确提醒
+/// 导入后立即重启。
+@MainActor
+enum BackupManager {
+    private static var trackedFileURL: URL {
+        LibraryStore.documentsDirectory.appendingPathComponent("tracked.json")
+    }
+    private static var searchHistoryFileURL: URL {
+        LibraryStore.documentsDirectory.appendingPathComponent("search-history.json")
+    }
+
+    private static func makeEncoder(pretty: Bool) -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = pretty ? [.prettyPrinted, .sortedKeys] : [.sortedKeys]
+        return encoder
+    }
+
+    private static func makeDecoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+
+    /// 读本地持久化数组：文件不存在返回 nil（按空处理）；
+    /// 文件存在但解不出返回 .corrupt，调用方决定拒绝还是降级。
+    private enum LocalLoad<T> {
+        case missing
+        case loaded(T)
+        case corrupt
+    }
+
+    private static func loadLocal<T: Decodable>(_ type: T.Type, from url: URL) -> LocalLoad<T> {
+        guard FileManager.default.fileExists(atPath: url.path) else { return .missing }
+        guard let data = try? Data(contentsOf: url),
+              let value = try? makeDecoder().decode(T.self, from: data) else {
+            return .corrupt
+        }
+        return .loaded(value)
+    }
+
+    // MARK: 导出
+
+    /// 组装当前备份。监控/历史优先读持久化文件（每次变更都会落盘，
+    /// 且包含「已导入但未重启」的合并结果），文件缺失时监控退回内存快照；
+    /// 文件损坏则拒绝导出，不静默丢数据。
+    static func makeBackup(settings: AppSettings, library: LibraryStore) throws -> GetipaBackup {
+        let tracked: [TrackedItem]
+        switch loadLocal([TrackedItem].self, from: trackedFileURL) {
+        case .loaded(let items): tracked = items
+        case .missing: tracked = library.tracked
+        case .corrupt: throw BackupError.corruptLocalData("监控")
+        }
+        let history: [StoreItem]
+        switch loadLocal([StoreItem].self, from: searchHistoryFileURL) {
+        case .loaded(let items): history = items
+        case .missing: history = []
+        case .corrupt: throw BackupError.corruptLocalData("搜索历史")
+        }
+        return GetipaBackup(
+            version: GetipaBackup.currentVersion,
+            exportedAt: Date(),
+            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+            trackedItems: tracked,
+            softwareSources: SourceStore.shared.exportSources(),
+            blockedRepos: HotBlockStore.loadAll(),
+            searchHistory: history,
+            settings: GetipaBackup.Settings(
+                mirrorEnabled: settings.mirrorEnabled,
+                mirrorPrefix: settings.mirrorPrefix,
+                hotPageSize: settings.hotPageSize,
+                includePrerelease: settings.includePrerelease,
+                downloadCompleteAlertEnabled: settings.downloadCompleteAlertEnabled))
+    }
+
+    /// 写临时 JSON 文件供分享页保存，文件名带导出时间。
+    static func exportToTempFile(settings: AppSettings, library: LibraryStore) throws -> URL {
+        let backup = try makeBackup(settings: settings, library: library)
+        let data: Data
+        do {
+            data = try makeEncoder(pretty: true).encode(backup)
+        } catch {
+            throw BackupError.writeFailed(error.localizedDescription)
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Getipa-backup-\(formatter.string(from: Date())).json")
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            throw BackupError.writeFailed(error.localizedDescription)
+        }
+        return url
+    }
+
+    // MARK: 导入
+
+    /// 解析并校验备份数据（不落盘）：格式、版本号、条目上限、镜像前缀。
+    static func parse(data: Data) throws -> GetipaBackup {
+        guard data.count <= GetipaBackup.maxFileBytes else {
+            throw BackupError.fileTooLarge
+        }
+        let backup: GetipaBackup
+        do {
+            backup = try makeDecoder().decode(GetipaBackup.self, from: data)
+        } catch {
+            throw BackupError.notABackup
+        }
+        // 接受 v1（无软件源字段）与 v2；更高版本拒绝，提示升级 App。
+        guard backup.version >= 1,
+              backup.version <= GetipaBackup.currentVersion else {
+            throw BackupError.unsupportedVersion(backup.version)
+        }
+        guard backup.trackedItems.count <= GetipaBackup.maxTrackedItems,
+              backup.softwareSources.count <= GetipaBackup.maxSoftwareSources,
+              backup.blockedRepos.count <= GetipaBackup.maxBlockedRepos,
+              backup.searchHistory.count <= GetipaBackup.maxSearchHistory * 10 else {
+            throw BackupError.tooManyItems
+        }
+        if let prefix = backup.settings.mirrorPrefix?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !prefix.isEmpty,
+           !prefix.hasPrefix("http://"), !prefix.hasPrefix("https://") {
+            throw BackupError.invalidMirrorPrefix
+        }
+        return backup
+    }
+
+    /// 合并恢复，返回给用户看的结果摘要（不含重启提醒，界面负责拼接）。
+    /// 合并策略：条目按 id 合并、导入覆盖同 id；设置字段覆盖（缺失不覆盖）。
+    /// Getipa 自身监控条目是锁定的（已知版本跟随当前 App、不可暂停），
+    /// 导入不覆盖它，避免旧备份把自身版本打回去或暂停掉。
+    static func apply(_ backup: GetipaBackup,
+                      settings: AppSettings,
+                      library: LibraryStore) throws -> String {
+        guard !library.isCheckingUpdates else {
+            throw BackupError.updateCheckRunning
+        }
+
+        // 1) 监控条目：以持久化文件为合并基底（重复导入可累积），
+        //    文件缺失/损坏时退回内存快照。
+        var mergedTracked: [TrackedItem]
+        switch loadLocal([TrackedItem].self, from: trackedFileURL) {
+        case .loaded(let items): mergedTracked = items
+        case .missing, .corrupt: mergedTracked = library.tracked
+        }
+        var trackedIndexByID: [String: Int] = [:]
+        for (index, item) in mergedTracked.enumerated() {
+            trackedIndexByID[item.id] = index
+        }
+        var importedTrackedCount = 0
+        for item in backup.trackedItems
+        where !item.owner.isEmpty && !item.repo.isEmpty {
+            if item.isSelf, trackedIndexByID[item.id] != nil {
+                continue
+            }
+            var item = item
+            if item.isSelf { item.isPaused = false }
+            if let index = trackedIndexByID[item.id] {
+                mergedTracked[index] = item
+            } else {
+                trackedIndexByID[item.id] = mergedTracked.count
+                mergedTracked.append(item)
+            }
+            importedTrackedCount += 1
+        }
+
+        // 2) 搜索历史：导入的排前面（保持其新旧顺序、内部去重），
+        //    本地独有的接在后面，整体截到上限 100，与搜索页规则一致。
+        var existingHistory: [StoreItem] = []
+        var historyWasCorrupt = false
+        switch loadLocal([StoreItem].self, from: searchHistoryFileURL) {
+        case .loaded(let items): existingHistory = items
+        case .missing: existingHistory = []
+        case .corrupt:
+            // 本地历史本就读不出来，导入相当于修复它，摘要里说明。
+            existingHistory = []
+            historyWasCorrupt = true
+        }
+        var seenHistoryIDs = Set<String>()
+        var mergedHistory: [StoreItem] = []
+        for item in backup.searchHistory
+        where !item.repo.fullName.isEmpty && !seenHistoryIDs.contains(item.id) {
+            seenHistoryIDs.insert(item.id)
+            mergedHistory.append(item)
+        }
+        let importedHistoryCount = mergedHistory.count
+        for item in existingHistory where !seenHistoryIDs.contains(item.id) {
+            seenHistoryIDs.insert(item.id)
+            mergedHistory.append(item)
+        }
+        mergedHistory = Array(mergedHistory.prefix(GetipaBackup.maxSearchHistory))
+
+        // 3) 先把两份文件都编码好再落盘，尽量避免写一半失败。
+        let trackedData: Data
+        let historyData: Data
+        do {
+            trackedData = try makeEncoder(pretty: true).encode(mergedTracked)
+            historyData = try makeEncoder(pretty: false).encode(mergedHistory)
+        } catch {
+            throw BackupError.writeFailed(error.localizedDescription)
+        }
+        do {
+            try trackedData.write(to: trackedFileURL, options: .atomic)
+            try historyData.write(to: searchHistoryFileURL, options: .atomic)
+        } catch {
+            throw BackupError.writeFailed(error.localizedDescription)
+        }
+
+        // 4) 屏蔽列表：走现有公开 API 逐条合并（同 id 覆盖全名）。
+        var importedBlockedCount = 0
+        for (id, fullName) in backup.blockedRepos
+        where !id.isEmpty && !fullName.isEmpty {
+            HotBlockStore.block(id: id, fullName: fullName)
+            importedBlockedCount += 1
+        }
+
+        // 5) 设置：字段覆盖，赋值即持久化并即时生效；
+        //    hotPageSize 的 3~10 钳制由 AppSettings.didSet 负责。
+        let imported = backup.settings
+        if let value = imported.mirrorEnabled { settings.mirrorEnabled = value }
+        if let value = imported.mirrorPrefix { settings.mirrorPrefix = value }
+        if let value = imported.hotPageSize { settings.hotPageSize = value }
+        if let value = imported.includePrerelease { settings.includePrerelease = value }
+        if let value = imported.downloadCompleteAlertEnabled {
+            settings.downloadCompleteAlertEnabled = value
+        }
+
+        // 6) 软件源：走 SourceStore 内存合并（按 id 覆盖）并落盘，即时生效，
+        //    不需要等重启（与监控/搜索历史的写文件模式不同）。
+        let validSources = backup.softwareSources.filter {
+            !$0.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        if !validSources.isEmpty {
+            SourceStore.shared.importSources(validSources)
+        }
+
+        var summary = "已合并恢复：监控/收藏 \(importedTrackedCount) 条、"
+            + "软件源 \(validSources.count) 个（已即时生效）、"
+            + "屏蔽 \(importedBlockedCount) 条、搜索历史 \(importedHistoryCount) 条，"
+            + "设置已覆盖（GitHub Token 不在备份内，未受影响）。"
+        if historyWasCorrupt {
+            summary += "本地搜索历史原已损坏，已用导入内容修复。"
+        }
+        return summary
+    }
 }

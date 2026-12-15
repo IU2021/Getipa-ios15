@@ -122,6 +122,10 @@ final class DownloadManager: NSObject, ObservableObject {
     }
 
     private var jobsByURL: [String: Job] = [:]
+    /// 完成/失败回调（key = 资产直链），供自更新一键下载后自动打开分享页。
+    /// 注册了完成回调的下载不弹全局「下载完成」alert（调用方自己接管后续界面）。
+    private var completionHandlers: [String: (DownloadedItem) -> Void] = [:]
+    private var failureHandlers: [String: (String) -> Void] = [:]
     /// taskIdentifier -> (job, 分块下标；单连接为 -1, generation)
     // 以下两项被 delegate 后台队列访问，靠 lock 自行保护，故标 nonisolated(unsafe)。
     nonisolated(unsafe) private var jobByTaskID: [Int: (job: Job, chunk: Int, generation: Int)] = [:]
@@ -163,12 +167,18 @@ final class DownloadManager: NSObject, ObservableObject {
         progressByURL[url] != nil
     }
 
-    func startDownload(item: StoreItem, asset: GHAsset) {
+    func startDownload(item: StoreItem, asset: GHAsset,
+                       onCompleted: ((DownloadedItem) -> Void)? = nil,
+                       onFailed: ((String) -> Void)? = nil) {
         let originalURL = asset.browserDownloadURL
+        if let onCompleted { completionHandlers[originalURL] = onCompleted }
+        if let onFailed { failureHandlers[originalURL] = onFailed }
         guard jobsByURL[originalURL] == nil else { return }
         let effectiveURLString = AppSettings.shared.mirrored(originalURL)
         guard let effectiveURL = URL(string: effectiveURLString) else {
             errorMessage = "下载链接无效。"
+            completionHandlers.removeValue(forKey: originalURL)
+            failureHandlers.removeValue(forKey: originalURL)?("下载链接无效。")
             return
         }
         let pending = Pending(item: item, asset: asset,
@@ -196,6 +206,8 @@ final class DownloadManager: NSObject, ObservableObject {
         tasks.forEach { $0.cancel() }
         jobsByURL.removeValue(forKey: url)
         progressByURL.removeValue(forKey: url)
+        completionHandlers.removeValue(forKey: url)
+        failureHandlers.removeValue(forKey: url)?("下载已取消。")
     }
 
     // MARK: - 启动：探测与分块
@@ -250,7 +262,7 @@ final class DownloadManager: NSObject, ObservableObject {
 
     nonisolated private func makeRequest(url: URL) -> URLRequest {
         var request = URLRequest(url: url)
-        request.setValue("Getipa/1.0.7 (iOS)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Getipa/1.1.0 (iOS)", forHTTPHeaderField: "User-Agent")
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         request.cachePolicy = .reloadIgnoringLocalCacheData
         return request
@@ -715,6 +727,8 @@ final class DownloadManager: NSObject, ObservableObject {
             try FileManager.default.moveItem(at: tempURL, to: destination)
         } catch {
             errorMessage = "保存下载文件失败：\(error.localizedDescription)"
+            completionHandlers.removeValue(forKey: pending.originalURL)
+            failureHandlers.removeValue(forKey: pending.originalURL)?(errorMessage ?? "保存失败。")
             return
         }
 
@@ -744,12 +758,22 @@ final class DownloadManager: NSObject, ObservableObject {
             avatarURL: pending.item.repo.owner.avatarURL
         )
         LibraryStore.shared.addDownload(record)
-        NotificationManager.requestAuthorizationIfNeeded()
-        if checksumOK == false {
-            lastCompletedMessage = "已下载 \(asset.name)，但 SHA256 与 GitHub 记录不符，请谨慎使用（可能镜像文件被篡改或下载损坏）。"
-        } else {
-            lastCompletedMessage = "已下载 \(asset.name)，可在「已下载」里转入 LCSign。"
+        // 下载完成提醒：开关开才发本地通知（后台可见）+ 前台弹窗；
+        // 注册了完成回调（如自更新自动打开分享页）时不弹全局 alert，避免双弹。
+        let completionHandler = completionHandlers.removeValue(forKey: pending.originalURL)
+        failureHandlers.removeValue(forKey: pending.originalURL)
+        if AppSettings.shared.downloadCompleteAlertEnabled {
+            NotificationManager.notifyDownloadCompleted(
+                assetName: asset.name, checksumOK: checksumOK)
+            if completionHandler == nil {
+                if checksumOK == false {
+                    lastCompletedMessage = "已下载 \(asset.name)，但 SHA256 与 GitHub 记录不符，请谨慎使用（可能镜像文件被篡改或下载损坏）。"
+                } else {
+                    lastCompletedMessage = "已下载 \(asset.name)，可在「已下载」里分享或转入签名工具。"
+                }
+            }
         }
+        completionHandler?(record)
     }
 
     fileprivate func handleFailed(job: Job, error: Error) {
@@ -763,8 +787,13 @@ final class DownloadManager: NSObject, ObservableObject {
         lock.unlock()
         jobsByURL.removeValue(forKey: job.pending.originalURL)
         progressByURL.removeValue(forKey: job.pending.originalURL)
+        completionHandlers.removeValue(forKey: job.pending.originalURL)
+        let failureHandler = failureHandlers.removeValue(forKey: job.pending.originalURL)
         if (error as NSError).code != NSURLErrorCancelled {
             errorMessage = "下载失败：\(error.localizedDescription)"
+            failureHandler?(errorMessage ?? "下载失败。")
+        } else {
+            failureHandler?("下载已取消。")
         }
     }
 

@@ -25,6 +25,8 @@
 		18310CCCAF9BEABA284D8547 /* DownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00B418A4477C3F316498828 /* DownloadsView.swift */; };
 		C209F5B1647F98A5C33673C6 /* UpdatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4FBC27C709781AE6E84E4E8 /* UpdatesView.swift */; };
 		2A59694BD10A313CD62F24A7 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7560AA4A221AE3448A8DCB0 /* SettingsView.swift */; };
+		7D5A64F06A28D7733C63850C /* Sources.swift in Sources */ = {isa = PBXBuildFile; fileRef = 206AD7EFEC508C9DE944BAF4 /* Sources.swift */; };
+		9E1A2B3C4D5E6F708192A3B4 /* SourceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1A2B3C4D5E6F708192A3B5 /* SourceViews.swift */; };
 		EC6309610ECB4A2AF7538B45 /* GetipaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 589E31155D333D98543208A1 /* GetipaTests.swift */; };
 		1F01114E876602349BEFD188 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A6E8086D0B376593F85E5469 /* Assets.xcassets */; };
 		91A534E176113370A0333DED /* recommendations.json in Resources */ = {isa = PBXBuildFile; fileRef = CEE2572A9CBB06FAA8EB859F /* recommendations.json */; };
@@ -53,6 +55,8 @@
 		B00B418A4477C3F316498828 /* DownloadsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsView.swift; sourceTree = "<group>"; };
 		E4FBC27C709781AE6E84E4E8 /* UpdatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatesView.swift; sourceTree = "<group>"; };
 		F7560AA4A221AE3448A8DCB0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		206AD7EFEC508C9DE944BAF4 /* Sources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources.swift; sourceTree = "<group>"; };
+		9E1A2B3C4D5E6F708192A3B5 /* SourceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceViews.swift; sourceTree = "<group>"; };
 		589E31155D333D98543208A1 /* GetipaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GetipaTests.swift; sourceTree = "<group>"; };
 		7C87BB61C73C33971BA8DD41 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A6E8086D0B376593F85E5469 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -68,7 +72,7 @@
 
 /* Begin PBXGroup section */
 		2D4F5FDC64B46E8E77131BB0 = {isa = PBXGroup; children = (57499681282975CFEC46FE67, 7310354EBEB2E681C9FE4EAA, 202EB9E031A92F51AE1B0479); sourceTree = "<group>"; };
-		57499681282975CFEC46FE67 /* Getipa */ = {isa = PBXGroup; children = (CA6EC789B351237FE17427B7, 269450E4ADCB235493CFB2D7, EF69655C7A1F8BCC974203DA, 06D06261ECEFD4E05E83E528, 9258AE985D8FEBF6C39F905A, 55202D47A2664312049AB1C9, 542E9257E1289BF711AF7B41, 9281518CA4A8178D372D780A, 0CE2ACACC386EDEA7FEEB2A8, D4BB17E9581D3F59025FE15D, 64CA43C4F43E3BB63CB5E4AA, 74AE0562FDFFEF46B4189DD2, B22705F45457722721967398, 7B19843EB644EF6112FACAD6, 2EB95E8D472184530503F5C2, B00B418A4477C3F316498828, E4FBC27C709781AE6E84E4E8, F7560AA4A221AE3448A8DCB0, 7C87BB61C73C33971BA8DD41, A6E8086D0B376593F85E5469, CEE2572A9CBB06FAA8EB859F); path = Getipa; sourceTree = "<group>"; };
+		57499681282975CFEC46FE67 /* Getipa */ = {isa = PBXGroup; children = (CA6EC789B351237FE17427B7, 269450E4ADCB235493CFB2D7, EF69655C7A1F8BCC974203DA, 06D06261ECEFD4E05E83E528, 9258AE985D8FEBF6C39F905A, 55202D47A2664312049AB1C9, 542E9257E1289BF711AF7B41, 9281518CA4A8178D372D780A, 0CE2ACACC386EDEA7FEEB2A8, D4BB17E9581D3F59025FE15D, 64CA43C4F43E3BB63CB5E4AA, 74AE0562FDFFEF46B4189DD2, B22705F45457722721967398, 7B19843EB644EF6112FACAD6, 2EB95E8D472184530503F5C2, B00B418A4477C3F316498828, E4FBC27C709781AE6E84E4E8, F7560AA4A221AE3448A8DCB0, 206AD7EFEC508C9DE944BAF4, 9E1A2B3C4D5E6F708192A3B5, 7C87BB61C73C33971BA8DD41, A6E8086D0B376593F85E5469, CEE2572A9CBB06FAA8EB859F); path = Getipa; sourceTree = "<group>"; };
 		7310354EBEB2E681C9FE4EAA /* GetipaTests */ = {isa = PBXGroup; children = (589E31155D333D98543208A1); path = GetipaTests; sourceTree = "<group>"; };
 		202EB9E031A92F51AE1B0479 /* Products */ = {isa = PBXGroup; children = (553F7FDE706D3F817A2C6DF7, 8C86994AA6866ABE2F57B2B3); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
@@ -88,7 +92,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		780C432936EFB18BFB4DB231 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (3CE37A53F78636D62322E560 /* GetipaApp.swift in Sources */, 55A1277CF319114A8411EDBC /* ContentView.swift in Sources */, C8BB9A541F84C0D86FD1D328 /* Models.swift in Sources */, 4B5809EE266BD81DD7DA4EB2 /* GitHubAPI.swift in Sources */, F4130BC5D432A07E65F9293F /* StoreViewModel.swift in Sources */, C1747488CBCF8075A9DE4DA3 /* LibraryStore.swift in Sources */, 9515D18EF4C309CC420E76B8 /* DownloadManager.swift in Sources */, 96B27D7B071BEE0A013B1E66 /* LCSign.swift in Sources */, 2F5FFAD394F2F966E26F3267 /* BackgroundRefresh.swift in Sources */, A1F9308F38A510C8A603C2A5 /* KeychainStore.swift in Sources */, 5E040984C3D45116A772A6B9 /* AppSettings.swift in Sources */, FA8A11B577FEC489CE730405 /* Components.swift in Sources */, AFF49C14028802F1B94AB5FD /* StoreView.swift in Sources */, 2DB17CA3A086DBE9D9203566 /* SearchView.swift in Sources */, 129C8F0A919DB6F12BB5E9E3 /* DetailView.swift in Sources */, 18310CCCAF9BEABA284D8547 /* DownloadsView.swift in Sources */, C209F5B1647F98A5C33673C6 /* UpdatesView.swift in Sources */, 2A59694BD10A313CD62F24A7 /* SettingsView.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
+		780C432936EFB18BFB4DB231 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (3CE37A53F78636D62322E560 /* GetipaApp.swift in Sources */, 55A1277CF319114A8411EDBC /* ContentView.swift in Sources */, C8BB9A541F84C0D86FD1D328 /* Models.swift in Sources */, 4B5809EE266BD81DD7DA4EB2 /* GitHubAPI.swift in Sources */, F4130BC5D432A07E65F9293F /* StoreViewModel.swift in Sources */, C1747488CBCF8075A9DE4DA3 /* LibraryStore.swift in Sources */, 9515D18EF4C309CC420E76B8 /* DownloadManager.swift in Sources */, 96B27D7B071BEE0A013B1E66 /* LCSign.swift in Sources */, 2F5FFAD394F2F966E26F3267 /* BackgroundRefresh.swift in Sources */, A1F9308F38A510C8A603C2A5 /* KeychainStore.swift in Sources */, 5E040984C3D45116A772A6B9 /* AppSettings.swift in Sources */, FA8A11B577FEC489CE730405 /* Components.swift in Sources */, AFF49C14028802F1B94AB5FD /* StoreView.swift in Sources */, 2DB17CA3A086DBE9D9203566 /* SearchView.swift in Sources */, 129C8F0A919DB6F12BB5E9E3 /* DetailView.swift in Sources */, 18310CCCAF9BEABA284D8547 /* DownloadsView.swift in Sources */, C209F5B1647F98A5C33673C6 /* UpdatesView.swift in Sources */, 2A59694BD10A313CD62F24A7 /* SettingsView.swift in Sources */, 7D5A64F06A28D7733C63850C /* Sources.swift in Sources */, 9E1A2B3C4D5E6F708192A3B4 /* SourceViews.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
 		9211A16D97DC1AC5F55DF173 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (EC6309610ECB4A2AF7538B45 /* GetipaTests.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
@@ -130,14 +134,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 11;
 				ENABLE_TESTABILITY = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Getipa/Info.plist";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.0.7;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sngx.getipa;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
@@ -148,14 +152,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 11;
 				ENABLE_TESTABILITY = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Getipa/Info.plist";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.0.7;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sngx.getipa;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
@@ -166,10 +170,10 @@
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 11;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.0.7;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sngx.getipa.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -180,10 +184,10 @@
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 11;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.0.7;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sngx.getipa.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
