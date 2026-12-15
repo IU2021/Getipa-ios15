@@ -199,3 +199,4 @@ Getipa 的产品形态灵感参考 **Komi Store**（<https://github.com/komi-sto
 本项目遵循 **Apache License 2.0** 开源协议（与 Komi Store 相同），全文见 [LICENSE](LICENSE)。
 
 开发者：**公众号少年歌行pro**
+
