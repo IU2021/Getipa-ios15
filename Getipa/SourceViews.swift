@@ -283,8 +283,7 @@ private struct AddSourceSheet: View {
     private var linkSection: some View {
         Section {
             TextField("粘贴源 JSON / 网页 / .ipa 直链，或 altstore:// 等添加源链接",
-                      text: $urlText, axis: .vertical)
-                .lineLimit(1...4)
+                      text: $urlText)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
