@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "shortcuts": [
+    {
+      "id": "getipa-update-check",
+      "name": "Getipa 更新检查",
+      "detail": "一键检查全部监控项目更新情况，有更新由 Getipa 自发通知点名提醒（带图标，不需点击确认）。用法：点卡片添加后，建议配合自动化定时运行——自动化→特定时间→每个整点建一条、关闭「运行前询问」，即可每小时自动检查；改间隔增删整点即可。",
+      "category": "更新监控",
+      "icon": "bell.badge",
+      "url": "https://www.icloud.com/shortcuts/30d1c826681c43ce8998a0e9a0b35a81",
+      "order": 1,
+      "style": "blue"
+    },
+    {
+      "id": "getipa-update-auto-download",
+      "name": "Getipa 更新自动下载",
+      "detail": "检查全部监控项目更新，有新版自动下载最新 IPA 到本地，并由 Getipa 自发通知点名提醒（带图标，不需点击确认）。用法：点卡片添加后，建议配合自动化定时运行——自动化→特定时间→每个整点建一条、关闭「运行前询问」，即可每小时自动检查并下载；改间隔增删整点即可。",
+      "category": "更新监控",
+      "icon": "arrow.down.circle",
+      "url": "https://www.icloud.com/shortcuts/08971004d170464193f2ed293266ab04",
+      "order": 2,
+      "style": "orange"
+    },
+    {
+      "id": "getipa-siri-update-status",
+      "name": "Siri 语音查询更新状态",
+      "detail": "语音询问监控项目待更新数量与名单，Siri 直接播报结果，有无更新都说话，不需打开 App、不需手动操作。用法：点卡片添加后，喊「嘿 Siri，更新状态」即可查询；也可配合自动化定时运行。",
+      "category": "更新监控",
+      "icon": "mic.circle",
+      "url": "https://www.icloud.com/shortcuts/9ca002bc0aba494590725859a2ead6f5",
+      "order": 3,
+      "style": "purple"
+    }
+  ]
+}

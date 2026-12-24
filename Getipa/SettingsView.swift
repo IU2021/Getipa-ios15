@@ -1,14 +1,24 @@
 import SwiftUI
 import UIKit
+import UserNotifications
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var library = LibraryStore.shared
+    @ObservedObject private var shortcutCenter = ShortcutCenterStore.shared
     @State private var tokenInput = ""
     @State private var showClearConfirm = false
     @State private var clearConfirmInput = ""
     @State private var message: String?
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    /// 宽高双 regular（Duo 内屏 / iPad）表单限宽居中；窄屏原样全宽。
+    private var isWide: Bool {
+        AdaptiveLayout.isWide(horizontal: horizontalSizeClass,
+                              vertical: verticalSizeClass)
+    }
     // 备份导出/导入
     @State private var backupShareItem: ShareItem?
     @State private var showBackupImporter = false
@@ -17,63 +27,117 @@ struct SettingsView: View {
     @State private var speedResults: [MirrorSpeedResult] = []
     @State private var isSpeedTesting = false
     @State private var speedTestTask: Task<Void, Never>?
+    // 通知权限 / 后台刷新状态（进页面与回前台时刷新）
+    @State private var notificationStatus: UNAuthorizationStatus?
+    @State private var backgroundRefreshStatus: UIBackgroundRefreshStatus = .available
+    @Environment(\.scenePhase) private var scenePhase
 
     static var versionText: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "10"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.7"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "19"
         return "v\(version) (\(build))"
     }
 
-    var body: some View {
-        NavigationView {
-            Form {
-                Section("GitHub Token（可选）") {
-                    if settings.hasToken {
-                        Label("已设置 Token，API 额度为每小时 5000 次", systemImage: "checkmark.shield.fill")
-                            .foregroundStyle(.green)
-                        Button("删除 Token", role: .destructive) {
-                            settings.deleteToken()
-                            message = "Token 已删除。"
+    @ViewBuilder private var updateAndReminderSections: some View {
+                Section(L10n.t("更新监控")) {
+                    Picker(L10n.t("默认发布通道"), selection: $settings.defaultChannel) {
+                        ForEach(ReleaseChannel.allCases) { channel in
+                            Text(L10n.t(channel.displayName)).tag(channel)
                         }
-                    } else {
-                        Text("未登录时 GitHub API 每小时只有 60 次，商店筛选和更新检查容易受限。填入你自己的 GitHub Token（只需公开仓库只读权限）可提高到每小时 5000 次。Token 只存在本机钥匙串，不会上传。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        SecureField("粘贴 GitHub Token", text: $tokenInput)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Button("保存 Token") {
-                            settings.saveToken(tokenInput)
-                            tokenInput = ""
-                            message = settings.hasToken ? "Token 已保存到钥匙串。" : "Token 为空，未保存。"
-                        }
-                        .disabled(tokenInput.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                    NavigationLink {
-                        TokenTutorialView()
+                    Text(L10n.t("新收藏/下载项目默认跟随此通道检查更新：稳定只认正式版，Beta 含 alpha/beta/rc，Nightly 含开发构建。每个项目可在「更新」页长按单独切换通道。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button {
+                        Task { await library.checkForUpdates() }
                     } label: {
-                        Label("点击查看教程", systemImage: "book.pages")
+                        if library.isCheckingUpdates {
+                            HStack {
+                                ProgressView().controlSize(.small)
+                                Text(L10n.t("正在检查…"))
+                            }
+                        } else {
+                            Text(L10n.t("立即检查全部更新"))
+                        }
+                    }
+                    .disabled(library.isCheckingUpdates)
+                    if let last = library.lastCheckMessage {
+                        Text(last).font(.caption).foregroundStyle(.secondary)
                     }
                 }
 
-                Section("下载镜像") {
-                    Toggle("启用下载镜像", isOn: $settings.mirrorEnabled)
+                Section(L10n.t("提醒")) {
+                    Toggle(L10n.t("下载完成提醒"), isOn: $settings.downloadCompleteAlertEnabled)
+                        .onChange(of: settings.downloadCompleteAlertEnabled) { enabled in
+                            if enabled {
+                                NotificationManager.requestAuthorizationIfNeeded()
+                            }
+                        }
+                    Text(L10n.t("开启后，下载完成时发本地通知，App 在前台时弹窗提醒；关闭后下载完成不打扰，可在「已下载」查看。通知权限未授权时只保留前台弹窗，不会反复请求权限。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Toggle(L10n.t("发现更新通知"), isOn: $settings.notifyUpdateEnabled)
+                    Toggle(L10n.t("无更新时也通知"), isOn: $settings.notifyNoUpdateEnabled)
+                    Toggle(L10n.t("快捷指令中心新卡片通知"), isOn: $settings.notifyShortcutCardEnabled)
+                    Text(L10n.t("事事有回应、不需要手动操作：检查、下载开始/完成/失败等结果都会通知到位，点通知直达对应页面；App 在前台时改用桌宠气泡，不重复双响。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    HStack {
+                        Label(L10n.t("通知权限"), systemImage: "bell.badge")
+                        Spacer()
+                        Text(notificationStatusText)
+                            .foregroundStyle(notificationStatusColor)
+                    }
+                    HStack {
+                        Label(L10n.t("后台刷新"), systemImage: "arrow.triangle.2.circlepath")
+                        Spacer()
+                        Text(backgroundRefreshStatusText)
+                            .foregroundStyle(backgroundRefreshStatusColor)
+                    }
+                    Text(L10n.t("后台刷新可用时，Getipa 才能在后台定期检查监控项目的更新并推送通知；若显示已关闭/受限，请到系统「设置 → 通用 → 后台 App 刷新」中开启（低电量模式下也会受限）。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button {
+                        sendTestNotification()
+                    } label: {
+                        Label(L10n.t("发送测试通知"), systemImage: "paperplane")
+                    }
+                    if notificationStatus == .denied {
+                        Button {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
+                        } label: {
+                            Label(L10n.t("通知已被拒绝，前往系统设置开启"), systemImage: "gearshape")
+                        }
+                    }
+                }
+
+    }
+
+    @ViewBuilder private var mirrorSection: some View {
+                Section(L10n.t("下载镜像")) {
+                    Toggle(L10n.t("展示加速（镜像）"), isOn: $settings.displayMirrorEnabled)
+                    Text(L10n.t("开启后，首页推荐/推送源列表、热门池与图标等 GitHub 展示链接默认套镜像快速加载，失败自动回退直连，解决首次打开直连慢、空白的问题。只影响展示，不改变 IPA 下载方式。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Toggle(L10n.t("启用下载镜像"), isOn: $settings.mirrorEnabled)
                     if settings.mirrorEnabled {
-                        TextField("镜像前缀，如 https://gh-proxy.example.com/", text: $settings.mirrorPrefix)
+                        TextField(L10n.t("镜像前缀，如 https://gh-proxy.example.com/"), text: $settings.mirrorPrefix)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
-                        Text("自带示例前缀（点选自动填入）：")
+                        Text(L10n.t("自带示例前缀（点选自动填入）："))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         ForEach(MirrorExamples.prefixes, id: \.self) { prefix in
                             Button {
                                 settings.mirrorPrefix = prefix
-                                message = "镜像前缀已填入：\(prefix)"
+                                message = L10n.f("镜像前缀已填入：%@", String(describing: prefix))
                             } label: {
                                 HStack {
                                     Text(prefix)
-                                        .font(.subheadline.monospaced())
+                                        .font(.system(.subheadline, design: .monospaced))
                                     Spacer()
                                     if settings.mirrorPrefix == prefix {
                                         Image(systemName: "checkmark.circle.fill")
@@ -82,11 +146,11 @@ struct SettingsView: View {
                                 }
                             }
                         }
-                        Text("格式：镜像前缀 + 原始完整下载链接。开启后，本地下载和一键转入 LCSign 的链接都会套镜像。镜像模式为单连接下载（镜像站普遍限制单 IP 并发连接，多连接会被限流甚至卡死），直连时才使用多连接分块。下载走系统网络，开启 VPN/代理全局或分流命中时自动享受节点加速。安全提示：镜像服务器能看到并可能篡改下载内容，请只使用你信任的镜像；Getipa 与 LCSign 都会用 SHA256 校验，校验不符时会警告或拒绝导入。")
+                        Text(L10n.t("格式：镜像前缀 + 原始完整下载链接。开启后，本地下载和一键转入 LCSign 的链接都会套镜像。镜像模式为单连接下载（镜像站普遍限制单 IP 并发连接，多连接会被限流甚至卡死），直连时才使用多连接分块。下载走系统网络，开启 VPN/代理全局或分流命中时自动享受节点加速。安全提示：镜像服务器能看到并可能篡改下载内容，请只使用你信任的镜像；Getipa 与 LCSign 都会用 SHA256 校验，校验不符时会警告或拒绝导入。"))
                             .font(.caption)
                             .foregroundStyle(.orange)
                     } else {
-                        Text("默认关闭。国内直连 GitHub 下载慢或失败时，可开启并填入你信任的镜像前缀。")
+                        Text(L10n.t("默认关闭。国内直连 GitHub 下载慢或失败时，可开启并填入你信任的镜像前缀。"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -102,10 +166,10 @@ struct SettingsView: View {
                         if isSpeedTesting {
                             HStack {
                                 ProgressView().controlSize(.small)
-                                Text("正在测速…点此取消")
+                                Text(L10n.t("正在测速…点此取消"))
                             }
                         } else {
-                            Label("测速（内置镜像\(settings.mirrorPrefix.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : " + 当前前缀")）",
+                            Label(L10n.f("测速（内置镜像%@）", String(describing: settings.mirrorPrefix.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : L10n.t(" + 当前前缀"))),
                                   systemImage: "speedometer")
                         }
                     }
@@ -113,7 +177,7 @@ struct SettingsView: View {
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(result.prefix)
-                                    .font(.subheadline.monospaced())
+                                    .font(.system(.subheadline, design: .monospaced))
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                                 Text(speedStatusText(result))
@@ -123,7 +187,7 @@ struct SettingsView: View {
                             Spacer()
                             if result.id == fastestSpeedResult?.id,
                                result.successMilliseconds != nil {
-                                Text("最快")
+                                Text(L10n.t("最快"))
                                     .font(.caption2.weight(.semibold))
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 3)
@@ -131,7 +195,7 @@ struct SettingsView: View {
                                     .foregroundStyle(.green)
                             }
                             if result.successMilliseconds != nil {
-                                Button("使用") {
+                                Button(L10n.t("使用")) {
                                     useMirrorPrefix(result.prefix)
                                 }
                                 .font(.subheadline)
@@ -143,92 +207,188 @@ struct SettingsView: View {
                         Button {
                             useMirrorPrefix(fastest.prefix)
                         } label: {
-                            Label("一键使用最快镜像（\(fastest.successMilliseconds ?? 0) ms）",
+                            Label(L10n.f("一键使用最快镜像（%@ ms）", String(describing: fastest.successMilliseconds ?? 0)),
                                   systemImage: "bolt.fill")
                         }
                     }
-                    Text("测速方法：逐个对镜像发小请求，只取 Getipa 最新 IPA 的前 64KB 计时（单个超时 8 秒），不下载完整文件。测速不会自动改设置，点「使用」才会填入前缀并开启镜像。结果只代表此刻的网络，镜像站限流或抽风时可能与实际下载速度不一致。")
+                    Text(L10n.t("测速方法：逐个对镜像发小请求，只取 Getipa 最新 IPA 的前 64KB 计时（单个超时 8 秒），不下载完整文件。测速不会自动改设置，点「使用」才会填入前缀并开启镜像。结果只代表此刻的网络，镜像站限流或抽风时可能与实际下载速度不一致。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+    }
+
+    @ViewBuilder private var followSection: some View {
+                Section(L10n.t("关注与来源")) {
+                    VStack(spacing: 10) {
+                        Text(L10n.t("扫码关注公众号"))
+                            .font(.subheadline.weight(.semibold))
+                        Image("WeChatQR")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 200)
+                            .background(Color.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .contextMenu {
+                                Button {
+                                    saveQRCodeToPhotos()
+                                } label: {
+                                    Label(L10n.t("保存到相册"), systemImage: "square.and.arrow.down")
+                                }
+                            }
+                        Text(L10n.t("长按二维码可保存到相册，再到微信扫一扫识别关注「少年歌行 Pro」。"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    Button {
+                        openTelegramChannel()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "paperplane.fill")
+                                .font(.title3)
+                                .foregroundStyle(.white)
+                                .frame(width: 44, height: 44)
+                                .background(Circle().fill(Color(red: 0.15, green: 0.65, blue: 0.95)))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.t("少年歌行频道"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                Text(L10n.t("Telegram 频道 @sngxpost · 新 IPA 与更新第一时间发布"))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            Spacer()
+                            Text(L10n.t("一键关注"))
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color(red: 0.15, green: 0.65, blue: 0.95).opacity(0.15),
+                                            in: Capsule())
+                                .foregroundStyle(Color(red: 0.1, green: 0.55, blue: 0.85))
+                        }
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Link(destination: URL(string: "https://github.com/sngxpro3/Getipa")!) {
+                        HStack {
+                            Label(L10n.t("GitHub 仓库"), systemImage: "chevron.left.forwardslash.chevron.right")
+                            Spacer()
+                            Text("sngxpro3/Getipa")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "arrow.up.right.square")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(L10n.t("语言")) {
+                    Picker(L10n.t("界面语言"), selection: $settings.appLanguage) {
+                        ForEach(L10n.supported, id: \.code) { option in
+                            Text(option.name).tag(option.code)
+                        }
+                    }
+                    Text(L10n.t("默认跟随系统语言；手动选择后立即生效。推荐语、软件源内容与通知暂不翻译。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
-                Section("热门精选") {
-                    Stepper("每页显示条数：\(settings.hotPageSize) 条",
+                Section(L10n.t("GitHub Token（可选）")) {
+                    if settings.hasToken {
+                        Label(L10n.t("已设置 Token，API 额度为每小时 5000 次"), systemImage: "checkmark.shield.fill")
+                            .foregroundStyle(.green)
+                        Button(L10n.t("删除 Token"), role: .destructive) {
+                            settings.deleteToken()
+                            message = L10n.t("Token 已删除。")
+                        }
+                    } else {
+                        Text(L10n.t("未登录时 GitHub API 每小时只有 60 次，商店筛选和更新检查容易受限。填入你自己的 GitHub Token（只需公开仓库只读权限）可提高到每小时 5000 次。Token 只存在本机钥匙串，不会上传。"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        SecureField(L10n.t("粘贴 GitHub Token"), text: $tokenInput)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Button(L10n.t("保存 Token")) {
+                            settings.saveToken(tokenInput)
+                            tokenInput = ""
+                            message = settings.hasToken ? L10n.t("Token 已保存到钥匙串。") : L10n.t("Token 为空，未保存。")
+                        }
+                        .disabled(tokenInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                    NavigationLink {
+                        TokenTutorialView()
+                    } label: {
+                        Label(L10n.t("点击查看教程"), systemImage: "book.pages")
+                    }
+                }
+
+                mirrorSection
+
+                Section(L10n.t("热门精选")) {
+                    Stepper(L10n.f("每页显示条数：%@ 条", String(describing: settings.hotPageSize)),
                             value: $settings.hotPageSize, in: 3...10)
-                    Text("商店「热门精选」每批随机展示的项目数，3~10 条可选，默认 3 条。改完回商店即按新条数展示，点「换一批」随机换一组。看过的项目 10 小时内不重复出现，之后可再次被推荐。")
+                    Text(L10n.t("商店「热门精选」每批随机展示的项目数，3~10 条可选，默认 3 条。改完回商店即按新条数展示，点「换一批」随机换一组。一轮内看过的项目不重复出现，整池看完后自动开始新一轮。候选池含 AltGallery 精选源应用。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     NavigationLink {
                         BlockedListView()
                     } label: {
-                        Label("已屏蔽项目", systemImage: "eye.slash")
+                        Label(L10n.t("已屏蔽项目"), systemImage: "eye.slash")
                     }
-                    Text("在项目详情页点屏蔽按钮后，该项目永不主动出现在热门精选（手动搜索仍可搜到），可在此解除屏蔽。")
+                    Text(L10n.t("在项目详情页点屏蔽按钮后，该项目永不主动出现在热门精选（手动搜索仍可搜到），可在此解除屏蔽。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
-                Section("更新监控") {
-                    Toggle("包含预发布版本", isOn: $settings.includePrerelease)
-                    Text("开启后，商店筛选与更新检查会把 Pre-release 也算作最新版本；关闭时只认正式 Release。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Button {
-                        Task { await library.checkForUpdates() }
+                Section(L10n.t("桌宠")) {
+                    NavigationLink {
+                        PetSettingsView()
                     } label: {
-                        if library.isCheckingUpdates {
-                            HStack {
-                                ProgressView().controlSize(.small)
-                                Text("正在检查…")
-                            }
-                        } else {
-                            Text("立即检查全部更新")
-                        }
+                        Label(L10n.t("桌宠形象与开关"), systemImage: "pawprint.fill")
                     }
-                    .disabled(library.isCheckingUpdates)
-                    if let last = library.lastCheckMessage {
-                        Text(last).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-
-                Section("提醒") {
-                    Toggle("下载完成提醒", isOn: $settings.downloadCompleteAlertEnabled)
-                        .onChange(of: settings.downloadCompleteAlertEnabled) { enabled in
-                            if enabled {
-                                NotificationManager.requestAuthorizationIfNeeded()
-                            }
-                        }
-                    Text("开启后，下载完成时发本地通知，App 在前台时弹窗提醒；关闭后下载完成不打扰，可在「已下载」查看。通知权限未授权时只保留前台弹窗，不会反复请求权限。")
+                    Text(L10n.t("默认开启鲸鱼娘陪伴；可更换形象（预览免下载，点选才下载素材包）或关闭，关闭后不会自动开启。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Section("存储") {
+                updateAndReminderSections
+
+                Section(L10n.t("存储")) {
                     HStack {
-                        Text("本地下载")
+                        Text(L10n.t("本地下载"))
                         Spacer()
-                        Text("\(library.downloads.count) 个文件 · \(Format.fileSize(library.totalDownloadSize))")
+                        Text(L10n.f("%@ 个文件 · %@", String(describing: library.downloads.count), String(describing: Format.fileSize(library.totalDownloadSize))))
                             .foregroundStyle(.secondary)
                     }
-                    Button("清空本地下载", role: .destructive) {
+                    Button(L10n.t("清空本地下载"), role: .destructive) {
                         showClearConfirm = true
                     }
                     .disabled(library.downloads.isEmpty)
                 }
 
-                Section("备份与恢复") {
+                Section(L10n.t("备份与恢复")) {
                     Button {
                         exportBackup()
                     } label: {
-                        Label("导出备份（JSON）", systemImage: "square.and.arrow.up")
+                        Label(L10n.t("导出备份（JSON）"), systemImage: "square.and.arrow.up")
                     }
                     Button {
                         showBackupImporter = true
                     } label: {
-                        Label("导入备份（JSON）", systemImage: "square.and.arrow.down")
+                        Label(L10n.t("导入备份（JSON）"), systemImage: "square.and.arrow.down")
                     }
                     .disabled(library.isCheckingUpdates)
-                    Text("备份包含收藏/监控条目、软件源、已屏蔽项目、搜索历史和主要设置（镜像开关与前缀、每页条数、预发布、下载完成提醒），不包含 GitHub Token，也不包含已下载的 IPA 文件。导出经分享页保存到「文件」等位置；导入按条目合并恢复（同项目/同软件源以导入为准，设置直接覆盖），不会清空本地现有数据，旧版（v1）备份也可导入。软件源、屏蔽与设置导入后即时生效；监控与搜索历史需导入后立即重启 Getipa 生效，重启前不要先下载、收藏或搜索，以免旧状态覆盖导入结果。")
+                    Text(L10n.t("备份包含收藏/监控条目、软件源、已屏蔽项目、搜索历史和主要设置（镜像开关与前缀、每页条数、预发布、下载完成提醒），不包含 GitHub Token，也不包含已下载的 IPA 文件。导出经分享页保存到「文件」等位置；导入按条目合并恢复（同项目/同软件源以导入为准，设置直接覆盖），不会清空本地现有数据，旧版（v1）备份也可导入。软件源、屏蔽与设置导入后即时生效；监控与搜索历史需导入后立即重启 Getipa 生效，重启前不要先下载、收藏或搜索，以免旧状态覆盖导入结果。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -242,87 +402,75 @@ struct SettingsView: View {
                               allowsMultipleSelection: false) { result in
                     handleBackupFilePick(result)
                 }
-                .alert("导入备份？", isPresented: Binding(
+                .alert(L10n.t("导入备份？"), isPresented: Binding(
                     get: { pendingImport != nil },
                     set: { if !$0 { pendingImport = nil } }
                 ), presenting: pendingImport) { pending in
-                    Button("合并恢复") {
+                    Button(L10n.t("合并恢复")) {
                         pendingImport = nil
                         applyPendingImport(pending)
                     }
-                    Button("取消", role: .cancel) { pendingImport = nil }
+                    Button(L10n.t("取消"), role: .cancel) { pendingImport = nil }
                 } message: { pending in
                     Text(importConfirmationText(pending))
                 }
 
-                Section("使用说明") {
+                Section(L10n.t("快捷指令与链接")) {
+                    NavigationLink {
+                        ShortcutCenterView()
+                    } label: {
+                        HStack {
+                            Label(L10n.t("快捷指令中心"), systemImage: "square.grid.2x2.fill")
+                            Spacer()
+                            if shortcutCenter.newCount > 0 {
+                                Text("\(shortcutCenter.newCount)")
+                                    .font(.caption2.bold()).foregroundStyle(.white)
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(Color.red, in: Capsule())
+                            }
+                        }
+                    }
+                    NavigationLink {
+                        ActionsGuideView()
+                    } label: {
+                        Label(L10n.t("快捷指令与 URL Scheme 说明"), systemImage: "bolt.fill")
+                    }
+                    Text(L10n.t("在快捷指令中查更新、下载、收藏，或用 getipa:// 链接打开页面、项目与软件源。点进查看全部动作与示例。"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+
+                Section(L10n.t("使用说明")) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("1. 商店分「热门精选」（按 GitHub 热度自动筛选带 IPA 的项目）与「少年歌行pro推荐」（人工推荐）两条链路。")
-                        Text("2. 点进项目后，「一键转入 LCSign」会把下载直链交给 LCSign，由 LCSign 下载并导入为项目；签名与安装在 LCSign 中用你自己的证书完成。")
-                        Text("3. 「下载到本地」把 IPA 保存在 Getipa 内并做 SHA256 校验，之后可在「已下载」通过分享面板转入 LCSign。")
-                        Text("4. 下载、收藏或转入过的项目会自动监控更新，有新版发本地通知，也可在「更新」页一键转入新版。")
-                        Text("5. 本 App 发布的是未签名 IPA，需用 LCSign 等工具以自己的开发者证书签名后安装。")
+                        Text(L10n.t("1. 商店分「热门精选」（按 GitHub 热度自动筛选带 IPA 的项目）与「少年歌行pro推荐」（人工推荐）两条链路。"))
+                        Text(L10n.t("2. 点进项目后，「一键转入 LCSign」会把下载直链交给 LCSign，由 LCSign 下载并导入为项目；签名与安装在 LCSign 中用你自己的证书完成。"))
+                        Text(L10n.t("3. 「下载到本地」把 IPA 保存在 Getipa 内并做 SHA256 校验，之后可在「已下载」通过分享面板转入 LCSign。"))
+                        Text(L10n.t("4. 下载、收藏或转入过的项目会自动监控更新，有新版发本地通知，也可在「更新」页一键转入新版。"))
+                        Text(L10n.t("5. 本 App 发布的是未签名 IPA，需用 LCSign 等工具以自己的开发者证书签名后安装。"))
                     }
                     .font(.subheadline)
                 }
 
-                Section("关于") {
+                Section(L10n.t("关于")) {
                     HStack {
                         Text("Getipa")
                         Spacer()
                         Text(Self.versionText).foregroundStyle(.secondary)
                     }
-                    Text("轻量版 IPA 商店客户端：浏览 GitHub Release 中带 IPA 的开源项目，下载并一键转入 LCSign。灵感参考 Komi Store，感谢其商店化浏览与资产筛选的思路。")
+                    Text(L10n.t("轻量版 IPA 商店客户端：浏览 GitHub Release 中带 IPA 的开源项目，下载并一键转入 LCSign。灵感参考 Komi Store，感谢其商店化浏览与资产筛选的思路。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text("与 GitHub、Komi Store、LCSign 无隶属关系。所有 IPA 均来自第三方开发者在 GitHub 的公开发布，下载与安装风险自担，请只安装你信任的项目。")
+                    Text(L10n.t("与 GitHub、Komi Store、LCSign 无隶属关系。所有 IPA 均来自第三方开发者在 GitHub 的公开发布，下载与安装风险自担，请只安装你信任的项目。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
-                Section("关注与来源") {
-                    VStack(spacing: 10) {
-                        Text("扫码关注公众号")
-                            .font(.subheadline.weight(.semibold))
-                        Image("WeChatQR")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 200)
-                            .background(Color.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .contextMenu {
-                                Button {
-                                    saveQRCodeToPhotos()
-                                } label: {
-                                    Label("保存到相册", systemImage: "square.and.arrow.down")
-                                }
-                            }
-                        Text("长按二维码可保存到相册，再到微信扫一扫识别关注「少年歌行 Pro」。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    Link(destination: URL(string: "https://github.com/sngxpro3/Getipa")!) {
-                        HStack {
-                            Label("GitHub 仓库", systemImage: "chevron.left.forwardslash.chevron.right")
-                            Spacer()
-                            Text("sngxpro3/Getipa")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                            Image(systemName: "arrow.up.right.square")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
+                followSection
 
                 Section {
                     VStack(spacing: 4) {
-                        Text("开发者：公众号少年歌行pro")
+                        Text(L10n.t("开发者：公众号少年歌行pro"))
                             .font(.subheadline.weight(.semibold))
-                        Text("Getipa \(Self.versionText) · Apache-2.0 开源")
+                        Text(L10n.f("Getipa %@ · Apache-2.0 开源", String(describing: Self.versionText)))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -330,26 +478,33 @@ struct SettingsView: View {
                     .listRowBackground(Color.clear)
                 }
             }
-            .navigationTitle("设置")
-            .alert("清空全部本地下载？", isPresented: $showClearConfirm) {
-                TextField("请输入：确认清空", text: $clearConfirmInput)
+            .frame(maxWidth: isWide ? 820 : .infinity)
+            .frame(maxWidth: .infinity)
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle(L10n.t("设置"))
+            .onAppear { refreshNotificationAndBackgroundStatus() }
+            .onChange(of: scenePhase) { phase in
+                if phase == .active { refreshNotificationAndBackgroundStatus() }
+            }
+            .alert(L10n.t("清空全部本地下载？"), isPresented: $showClearConfirm) {
+                TextField(L10n.t("请输入：确认清空"), text: $clearConfirmInput)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                Button("清空", role: .destructive) {
+                Button(L10n.t("清空"), role: .destructive) {
                     library.clearAllDownloads()
                     clearConfirmInput = ""
-                    message = "本地下载已清空，更新监控记录保留。"
+                    message = L10n.t("本地下载已清空，更新监控记录保留。")
                 }
                 .disabled(clearConfirmInput != "确认清空")
-                Button("取消", role: .cancel) { clearConfirmInput = "" }
+                Button(L10n.t("取消"), role: .cancel) { clearConfirmInput = "" }
             } message: {
-                Text("将删除全部 \(library.downloads.count) 个本地 IPA 文件（更新监控记录保留）。为防误清，请输入「确认清空」四个字后才能执行。")
+                Text(L10n.f("将删除全部 %@ 个本地 IPA 文件（更新监控记录保留）。为防误清，请输入「确认清空」四个字后才能执行。", String(describing: library.downloads.count)))
             }
-            .alert("提示", isPresented: Binding(
+            .alert(L10n.t("提示"), isPresented: Binding(
                 get: { message != nil },
                 set: { if !$0 { message = nil } }
             )) {
-                Button("知道了", role: .cancel) { message = nil }
+                Button(L10n.t("知道了"), role: .cancel) { message = nil }
             } message: {
                 Text(message ?? "")
             }
@@ -365,7 +520,7 @@ struct SettingsView: View {
             backupShareItem = ShareItem(url: url)
         } catch {
             message = (error as? LocalizedError)?.errorDescription
-                ?? "导出失败：\(error.localizedDescription)"
+                ?? L10n.f("导出失败：%@", String(describing: error.localizedDescription))
         }
     }
 
@@ -381,7 +536,7 @@ struct SettingsView: View {
                nsError.code == NSUserCancelledError {
                 return
             }
-            message = "读取备份文件失败：\(error.localizedDescription)"
+            message = L10n.f("读取备份文件失败：%@", String(describing: error.localizedDescription))
         case .success(let urls):
             guard let url = urls.first else { return }
             let accessing = url.startAccessingSecurityScopedResource()
@@ -394,7 +549,7 @@ struct SettingsView: View {
             } catch let error as BackupError {
                 message = error.errorDescription
             } catch {
-                message = "读取备份文件失败：\(error.localizedDescription)"
+                message = L10n.f("读取备份文件失败：%@", String(describing: error.localizedDescription))
             }
         }
     }
@@ -402,17 +557,17 @@ struct SettingsView: View {
     @MainActor
     private func importConfirmationText(_ pending: PendingBackupImport) -> String {
         let backup = pending.backup
-        var lines = ["文件：\(pending.fileName)"]
+        var lines = [L10n.f("文件：%@", String(describing: pending.fileName))]
         if let exportedAt = backup.exportedAt {
-            lines.append("导出时间：\(Format.date(exportedAt))")
+            lines.append(L10n.f("导出时间：%@", String(describing: Format.date(exportedAt))))
         }
-        lines.append("将合并恢复：监控/收藏 \(backup.trackedItems.count) 条、"
-            + "软件源 \(backup.softwareSources.count) 个、"
-            + "屏蔽 \(backup.blockedRepos.count) 条、"
-            + "搜索历史 \(backup.searchHistory.count) 条，"
-            + "主要设置将被覆盖（GitHub Token 不受影响）。")
-        lines.append("同项目/同软件源以导入内容为准，本地独有条目保留，不会清空现有数据。"
-            + "软件源即时生效；导入后请立即重启 Getipa 使监控与搜索历史生效。")
+        lines.append(L10n.f("将合并恢复：监控/收藏 %@ 条、", String(describing: backup.trackedItems.count))
+            + L10n.f("软件源 %@ 个、", String(describing: backup.softwareSources.count))
+            + L10n.f("屏蔽 %@ 条、", String(describing: backup.blockedRepos.count))
+            + L10n.f("搜索历史 %@ 条，", String(describing: backup.searchHistory.count))
+            + L10n.t("主要设置将被覆盖（GitHub Token 不受影响）。"))
+        lines.append(L10n.t("同项目/同软件源以导入内容为准，本地独有条目保留，不会清空现有数据。")
+            + L10n.t("软件源即时生效；导入后请立即重启 Getipa 使监控与搜索历史生效。"))
         return lines.joined(separator: "\n")
     }
 
@@ -422,12 +577,12 @@ struct SettingsView: View {
             let summary = try BackupManager.apply(
                 pending.backup, settings: settings, library: library)
             message = summary
-                + "\n\n请立即重启 Getipa（从后台划掉后重新打开）使监控与搜索历史生效；"
-                + "重启前不要先下载、收藏或搜索，以免旧状态覆盖导入结果。"
-                + "软件源、屏蔽列表与设置已即时生效。"
+                + L10n.t("\n\n请立即重启 Getipa（从后台划掉后重新打开）使监控与搜索历史生效；")
+                + L10n.t("重启前不要先下载、收藏或搜索，以免旧状态覆盖导入结果。")
+                + L10n.t("软件源、屏蔽列表与设置已即时生效。")
         } catch {
             message = (error as? LocalizedError)?.errorDescription
-                ?? "导入失败：\(error.localizedDescription)"
+                ?? L10n.f("导入失败：%@", String(describing: error.localizedDescription))
         }
     }
 
@@ -441,16 +596,16 @@ struct SettingsView: View {
     }
 
     private func speedStatusText(_ result: MirrorSpeedResult) -> String {
-        let kind = result.isCustom ? "当前自定义 · " : "内置 · "
+        let kind = result.isCustom ? L10n.t("当前自定义 · ") : L10n.t("内置 · ")
         switch result.status {
         case .pending:
-            return kind + "等待测速"
+            return kind + L10n.t("等待测速")
         case .testing:
-            return kind + "测速中…"
+            return kind + L10n.t("测速中…")
         case .success(let milliseconds):
             return kind + "\(milliseconds) ms"
         case .failure(let reason):
-            return kind + "失败：\(reason)"
+            return kind + L10n.f("失败：%@", String(describing: reason))
         }
     }
 
@@ -498,7 +653,7 @@ struct SettingsView: View {
         for index in speedResults.indices where index >= startIndex {
             if case .success = speedResults[index].status { continue }
             if case .failure = speedResults[index].status { continue }
-            speedResults[index].status = .failure("已取消")
+            speedResults[index].status = .failure(L10n.t("已取消"))
         }
     }
 
@@ -507,18 +662,129 @@ struct SettingsView: View {
     private func useMirrorPrefix(_ prefix: String) {
         settings.mirrorPrefix = prefix
         settings.mirrorEnabled = true
-        message = "已填入并开启镜像：\(prefix)"
+        message = L10n.f("已填入并开启镜像：%@", String(describing: prefix))
+    }
+
+    // MARK: - TG 频道 / 通知状态与测试
+
+    /// 一键跳转 TG 频道：优先 tg:// 深链直达 Telegram App，
+    /// 打不开（未装 TG 等）降级 https://t.me 网页。
+    /// 用 open 的完成回调判断成败，不依赖 canOpenURL，
+    /// 因此即使 Info.plist 未声明 tg scheme 也能直达；
+    /// 仍建议在 LSApplicationQueriesSchemes 中补上 tg 以便日后 canOpenURL 预检。
+    private func openTelegramChannel() {
+        let appURL = URL(string: "tg://resolve?domain=sngxpost")!
+        let webURL = URL(string: "https://t.me/sngxpost")!
+        UIApplication.shared.open(appURL, options: [:]) { success in
+            if !success {
+                UIApplication.shared.open(webURL)
+            }
+        }
+    }
+
+    private var notificationStatusText: String {
+        guard let notificationStatus else { return L10n.t("读取中…") }
+        switch notificationStatus {
+        case .authorized: return L10n.t("已授权")
+        case .denied: return L10n.t("未授权（已拒绝）")
+        case .notDetermined: return L10n.t("未决定")
+        case .provisional: return L10n.t("已授权（临时/静默）")
+        case .ephemeral: return L10n.t("已授权（临时）")
+        @unknown default: return L10n.t("未知")
+        }
+    }
+
+    private var notificationStatusColor: Color {
+        switch notificationStatus {
+        case .authorized, .provisional, .ephemeral: return .green
+        case .denied: return .red
+        default: return .secondary
+        }
+    }
+
+    private var backgroundRefreshStatusText: String {
+        switch backgroundRefreshStatus {
+        case .available: return L10n.t("可用")
+        case .denied: return L10n.t("已关闭")
+        case .restricted: return L10n.t("受限")
+        @unknown default: return L10n.t("未知")
+        }
+    }
+
+    private var backgroundRefreshStatusColor: Color {
+        backgroundRefreshStatus == .available ? .green : .orange
+    }
+
+    @MainActor
+    private func refreshNotificationAndBackgroundStatus() {
+        backgroundRefreshStatus = UIApplication.shared.backgroundRefreshStatus
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            Task { @MainActor in
+                notificationStatus = settings.authorizationStatus
+            }
+        }
+    }
+
+    /// 测试通知：未决定先请求权限，授权后延迟 2 秒发一条本地通知
+    /// （留出切到后台/锁屏的时间，前台是否横幅取决于系统呈现设置）；
+    /// 已拒绝则提示去系统设置开启，不反复弹窗请求。
+    @MainActor
+    private func sendTestNotification() {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            Task { @MainActor in
+                notificationStatus = settings.authorizationStatus
+                switch settings.authorizationStatus {
+                case .notDetermined:
+                    center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                        Task { @MainActor in
+                            refreshNotificationAndBackgroundStatus()
+                            if granted {
+                                scheduleTestNotification()
+                            } else {
+                                message = L10n.t("通知权限未授予，测试通知未发送。可在系统「设置 → 通知 → Getipa」中开启后重试。")
+                            }
+                        }
+                    }
+                case .authorized, .provisional, .ephemeral:
+                    scheduleTestNotification()
+                case .denied:
+                    message = L10n.t("通知权限已被拒绝，测试通知无法发送。请点下方按钮前往系统设置开启通知后重试。")
+                @unknown default:
+                    message = L10n.t("通知权限状态未知，测试通知未发送。")
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func scheduleTestNotification() {
+        let content = UNMutableNotificationContent()
+        content.title = L10n.t("Getipa 测试通知")
+        content.body = L10n.t("通知功能正常：监控项目有新版、下载完成时都会这样提醒你。")
+        content.sound = .default
+        let request = UNNotificationRequest(
+            identifier: "test-\(Date().timeIntervalSince1970)",
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false))
+        UNUserNotificationCenter.current().add(request) { error in
+            Task { @MainActor in
+                message = error == nil
+                    ? L10n.t("测试通知将在 2 秒后送达，请切到后台或锁屏查看横幅。")
+                    : L10n.f("测试通知发送失败：%@", String(describing: error!.localizedDescription))
+            }
+        }
     }
 
     /// 长按二维码保存到相册（需 Info.plist 的 NSPhotoLibraryAddUsageDescription）。
     private func saveQRCodeToPhotos() {
         guard let image = UIImage(named: "WeChatQR") else {
-            message = "二维码图片读取失败。"
+            message = L10n.t("二维码图片读取失败。")
             return
         }
         PhotoSaver.shared.save(image) { success in
-            message = success ? "二维码已保存到相册，去微信扫一扫识别吧。"
-                              : "保存失败，请在系统设置中允许 Getipa 添加照片后重试。"
+            message = success ? L10n.t("二维码已保存到相册，去微信扫一扫识别吧。")
+                              : L10n.t("保存失败，请在系统设置中允许 Getipa 添加照片后重试。")
         }
     }
 }
@@ -558,34 +824,34 @@ struct TokenTutorialView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("为什么要填 Token？")
+                Text(L10n.t("为什么要填 Token？"))
                     .font(.headline)
-                Text("不填也能用：GitHub 对未登录请求每小时只给 60 次额度，商店筛选、搜索和更新检查都靠它，逛几下就可能用完。填入你自己的 GitHub Token 后额度升到每小时 5000 次，基本用不完。Token 只保存在本机钥匙串，Getipa 不会把它上传到任何服务器。")
+                Text(L10n.t("不填也能用：GitHub 对未登录请求每小时只给 60 次额度，商店筛选、搜索和更新检查都靠它，逛几下就可能用完。填入你自己的 GitHub Token 后额度升到每小时 5000 次，基本用不完。Token 只保存在本机钥匙串，Getipa 不会把它上传到任何服务器。"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
-                step(1, "登录 GitHub 网页版",
-                     "用浏览器打开 github.com 并登录你的账号（手机浏览器也可以，建议用电脑更方便）。没有账号先免费注册一个。")
-                step(2, "打开开发者设置",
-                     "点头像 → Settings（设置）→ 左侧菜单最下方 Developer settings（开发者设置）→ Personal access tokens → Fine-grained tokens。")
-                step(3, "新建 Token",
-                     "点 Generate new token（生成新令牌）。Token name 随便起，比如 Getipa；Expiration（过期时间）建议选 90 天或自定义一年，到期后重新生成一个替换即可。")
-                step(4, "权限保持最小",
-                     "Repository access 选 Public repositories（公开仓库只读）即可，Getipa 只需要读公开仓库信息，不需要任何写权限。其他权限全部不用勾。")
-                step(5, "生成并立刻复制",
-                     "点页面下方 Generate token，页面会显示一串以 github_pat_ 开头的字符。立刻复制保存——它只显示这一次，关掉页面就再也看不到了，只能重新生成。")
-                step(6, "粘贴到 Getipa",
-                     "回到 Getipa「设置 → GitHub Token（可选）」，把复制的 Token 粘贴进输入框，点「保存 Token」。看到绿色「已设置 Token」就成功了。")
-                step(7, "验证生效",
-                     "回商店下拉刷新，或在设置里点「立即检查全部更新」。不再频繁提示 API 额度用完，即说明 Token 已生效。")
+                step(1, L10n.t("登录 GitHub 网页版"),
+                     L10n.t("用浏览器打开 github.com 并登录你的账号（手机浏览器也可以，建议用电脑更方便）。没有账号先免费注册一个。"))
+                step(2, L10n.t("打开开发者设置"),
+                     L10n.t("点头像 → Settings（设置）→ 左侧菜单最下方 Developer settings（开发者设置）→ Personal access tokens → Fine-grained tokens。"))
+                step(3, L10n.t("新建 Token"),
+                     L10n.t("点 Generate new token（生成新令牌）。Token name 随便起，比如 Getipa；Expiration（过期时间）建议选 90 天或自定义一年，到期后重新生成一个替换即可。"))
+                step(4, L10n.t("权限保持最小"),
+                     L10n.t("Repository access 选 Public repositories（公开仓库只读）即可，Getipa 只需要读公开仓库信息，不需要任何写权限。其他权限全部不用勾。"))
+                step(5, L10n.t("生成并立刻复制"),
+                     L10n.t("点页面下方 Generate token，页面会显示一串以 github_pat_ 开头的字符。立刻复制保存——它只显示这一次，关掉页面就再也看不到了，只能重新生成。"))
+                step(6, L10n.t("粘贴到 Getipa"),
+                     L10n.t("回到 Getipa「设置 → GitHub Token（可选）」，把复制的 Token 粘贴进输入框，点「保存 Token」。看到绿色「已设置 Token」就成功了。"))
+                step(7, L10n.t("验证生效"),
+                     L10n.t("回商店下拉刷新，或在设置里点「立即检查全部更新」。不再频繁提示 API 额度用完，即说明 Token 已生效。"))
 
-                Text("注意事项")
+                Text(L10n.t("注意事项"))
                     .font(.headline)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("• Token 相当于你账号的一把钥匙，不要发给任何人，也不要截图外传。")
-                    Text("• 如果怀疑泄露：回 GitHub 的 Fine-grained tokens 页面点该 Token 的 Delete 立刻撤销，再生成新的替换。")
-                    Text("• Token 过期后 Getipa 会退回每小时 60 次额度，按上面步骤重新生成并粘贴即可。")
-                    Text("• 不想用了：在 Getipa 设置里点「删除 Token」，本机钥匙串里的记录会被清除。")
+                    Text(L10n.t("• Token 相当于你账号的一把钥匙，不要发给任何人，也不要截图外传。"))
+                    Text(L10n.t("• 如果怀疑泄露：回 GitHub 的 Fine-grained tokens 页面点该 Token 的 Delete 立刻撤销，再生成新的替换。"))
+                    Text(L10n.t("• Token 过期后 Getipa 会退回每小时 60 次额度，按上面步骤重新生成并粘贴即可。"))
+                    Text(L10n.t("• 不想用了：在 Getipa 设置里点「删除 Token」，本机钥匙串里的记录会被清除。"))
                 }
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -593,7 +859,9 @@ struct TokenTutorialView: View {
             .padding()
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("GitHub Token 教程")
+        .toolbarBackground(.regularMaterial, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
+        .navigationTitle(L10n.t("GitHub Token 教程"))
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -627,7 +895,7 @@ struct BlockedListView: View {
     var body: some View {
         List {
             if blocked.isEmpty {
-                Text("暂无已屏蔽项目。在项目详情页收藏按钮旁点屏蔽按钮即可屏蔽。")
+                Text(L10n.t("暂无已屏蔽项目。在项目详情页收藏按钮旁点屏蔽按钮即可屏蔽。"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             } else {
@@ -636,7 +904,7 @@ struct BlockedListView: View {
                         Text(fullName)
                             .font(.subheadline)
                         Spacer()
-                        Button("解除屏蔽") {
+                        Button(L10n.t("解除屏蔽")) {
                             HotBlockStore.unblock(id: id)
                             blocked = HotBlockStore.loadAll()
                         }
@@ -645,7 +913,7 @@ struct BlockedListView: View {
                 }
             }
         }
-        .navigationTitle("已屏蔽项目")
+        .navigationTitle(L10n.t("已屏蔽项目"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { blocked = HotBlockStore.loadAll() }
     }

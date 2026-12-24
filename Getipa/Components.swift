@@ -2,6 +2,25 @@ import SwiftUI
 import Compression
 import UIKit
 
+/// 宽屏判定（v1.3.4 iPhone Duo / iPad 适配）：宽高双 regular 才算宽屏
+/// （Duo 内屏 / iPad）；普通 iPhone 竖屏（compact 宽）与 iPhone 横屏
+/// （regular 宽 / compact 高）都不触发，界面与此前完全一致。
+enum AdaptiveLayout {
+    static func isWide(horizontal: UserInterfaceSizeClass?,
+                       vertical: UserInterfaceSizeClass?) -> Bool {
+        horizontal == .regular && vertical == .regular
+    }
+}
+
+extension Array {
+    /// 两两分组，供宽屏双列排布（奇数个时最后一组只有一个）。
+    func pairs() -> [[Element]] {
+        stride(from: 0, to: count, by: 2).map {
+            Array(self[$0..<Swift.min($0 + 2, count)])
+        }
+    }
+}
+
 /// 彩色卡片配色：按仓库名稳定取色。
 enum CardPalette {
     static let gradients: [[Color]] = [
@@ -50,7 +69,8 @@ struct Badge: View {
     var color: Color = .accentColor
 
     var body: some View {
-        Text(text)
+        // 徽章内部文本保持中文标识（快照/配色靠它），只在显示层翻译。
+        Text(L10n.t(text))
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
@@ -64,23 +84,35 @@ struct RepoAvatar: View {
     let fallbackKey: String
     var size: CGFloat = 52
 
+    @State private var loadedImage: UIImage?
+
     var body: some View {
         Group {
-            if let urlString, let url = URL(string: urlString) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                    default:
-                        fallback
-                    }
-                }
+            if let loadedImage {
+                Image(uiImage: loadedImage).resizable().scaledToFill()
             } else {
                 fallback
             }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+        .task(id: urlString) {
+            // 展示加速（v1.3.5）：GitHub 图标镜像优先、失败回退直连；
+            // 非 GitHub 图标原样加载。全部失败保持渐变兜底。
+            loadedImage = nil
+            guard let urlString, !urlString.isEmpty else { return }
+            for candidate in DisplayMirror.candidates(for: urlString) {
+                guard let url = URL(string: candidate) else { continue }
+                var request = URLRequest(url: url)
+                request.timeoutInterval = 12
+                if let (data, response) = try? await URLSession.shared.data(for: request),
+                   let http = response as? HTTPURLResponse, http.statusCode == 200,
+                   let image = UIImage(data: data) {
+                    loadedImage = image
+                    return
+                }
+            }
+        }
     }
 
     private var fallback: some View {
@@ -128,7 +160,7 @@ struct StoreCard: View {
                 if item.isRecommended {
                     Image(systemName: "seal.fill")
                         .foregroundStyle(.orange)
-                        .accessibilityLabel("少年歌行pro推荐")
+                        .accessibilityLabel(Text(L10n.t("少年歌行pro推荐")))
                 }
             }
 
@@ -145,7 +177,7 @@ struct StoreCard: View {
                         .font(.caption)
                         .foregroundStyle(.orange)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("少年歌行pro推荐")
+                        Text(L10n.t("少年歌行pro推荐"))
                             .font(.caption.weight(.bold))
                             .foregroundStyle(.orange)
                         Text(note)
@@ -164,10 +196,10 @@ struct StoreCard: View {
                     Badge(text: Format.fileSize(asset.size), color: .teal)
                 }
                 if item.ipaAssets.count > 1 {
-                    Badge(text: "\(item.ipaAssets.count) 个 IPA", color: .purple)
+                    Badge(text: L10n.f("%@ 个 IPA", String(describing: item.ipaAssets.count)), color: .purple)
                 }
                 if item.release.prerelease {
-                    Badge(text: "预发布", color: .orange)
+                    Badge(text: L10n.t("预发布"), color: .orange)
                 }
                 if let category = item.recommendationCategory {
                     Badge(text: category, color: .pink)
@@ -179,9 +211,11 @@ struct StoreCard: View {
                     }
                 }
                 Spacer()
-                Text(Format.date(item.release.publishedAt))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                if let updated = Format.relativeDate(item.release.publishedAt) {
+                    Text(L10n.f("%@更新", String(describing: updated)))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .padding(14)
@@ -276,10 +310,10 @@ struct ProjectDetailLoaderView: View {
                 VStack(spacing: 14) {
                     EmptyStateView(
                         icon: "exclamationmark.triangle",
-                        title: "无法打开项目详情",
+                        title: L10n.t("无法打开项目详情"),
                         message: errorMessage
                     )
-                    Button("重试") {
+                    Button(L10n.t("重试")) {
                         Task { await load() }
                     }
                     .buttonStyle(.borderedProminent)
@@ -291,7 +325,7 @@ struct ProjectDetailLoaderView: View {
             } else {
                 VStack(spacing: 12) {
                     ProgressView()
-                    Text("正在加载 \(fullName)…")
+                    Text(L10n.f("正在加载 %@…", String(describing: fullName)))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -321,7 +355,7 @@ struct ProjectDetailLoaderView: View {
                 includePrerelease: AppSettings.shared.includePrerelease) {
                 item = loaded
             } else {
-                errorMessage = "\(fullName) 的最新 Release 没有 IPA 资产，已按规则过滤，无法打开版本下载详情。"
+                errorMessage = L10n.f("%@ 的最新 Release 没有 IPA 资产，已按规则过滤，无法打开版本下载详情。", String(describing: fullName))
             }
         } catch is CancellationError {
             // 页面已离开，静默。
@@ -557,7 +591,7 @@ enum IPAInfoParser {
 
 /// 最小 ZIP 条目读取器：EOCD（含 ZIP64）-> 中央目录 -> 按偏移读条目数据。
 /// 全程 FileHandle seek 读片段；任一偏移/长度越界即返回 nil。
-private final class ZipEntryReader {
+final class ZipEntryReader {
     struct Entry {
         let name: String
         let method: UInt16
@@ -879,33 +913,92 @@ final class IPAInfoStore: ObservableObject {
     }
 }
 
-// MARK: - iOS 15 兼容垫片
+// MARK: - iOS 15 兼容垫片（v1.5.7 同步改造）
+// 上游以 iOS 16 为部署目标；以下垫片在 iOS 15 上提供等价/降级行为：
+// NavigationStack->NavigationView(stack)，宽屏分栏->左右并排，
+// ShareLink->系统分享面板，LabeledContent->左右行，
+// toolbarBackground/scrollContentBackground/presentationDetents 等视觉修饰降级为无操作。
 
-/// ShareLink 的 iOS 15 替代：点击弹出系统分享面板。
-struct CompatShareLink<Label: View>: View {
-    let item: String
-    @ViewBuilder let label: () -> Label
-
+struct NavigationStack<Content: View>: View {
+    private let content: Content
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
     var body: some View {
-        Button {
-            let controller = UIActivityViewController(activityItems: [item], applicationActivities: nil)
-            let scenes = UIApplication.shared.connectedScenes
-            let windowScene = scenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
-                ?? scenes.first as? UIWindowScene
-            guard let root = windowScene?.windows.first(where: { $0.isKeyWindow })?.rootViewController
-                    ?? windowScene?.windows.first?.rootViewController else { return }
-            var top = root
-            while let presented = top.presentedViewController {
-                top = presented
-            }
-            if let popover = controller.popoverPresentationController {
-                popover.sourceView = top.view
-                popover.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
-                popover.permittedArrowDirections = []
-            }
-            top.present(controller, animated: true)
-        } label: {
-            label()
+        NavigationView { content }
+            .navigationViewStyle(.stack)
+    }
+}
+
+struct NavigationSplitView<Sidebar: View, Detail: View>: View {
+    private let sidebar: Sidebar
+    private let detail: Detail
+    init(@ViewBuilder sidebar: () -> Sidebar,
+         @ViewBuilder detail: () -> Detail) {
+        self.sidebar = sidebar()
+        self.detail = detail()
+    }
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar.frame(width: 320)
+            Divider()
+            detail.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+}
+
+struct CompatSplitStyle {
+    static let balanced = CompatSplitStyle()
+    static let prominentDetail = CompatSplitStyle()
+    static let automatic = CompatSplitStyle()
+}
+
+struct CompatToolbarPlacement {
+    static let tabBar = CompatToolbarPlacement()
+    static let navigationBar = CompatToolbarPlacement()
+    static let bottomBar = CompatToolbarPlacement()
+}
+
+struct CompatDetent: Hashable {
+    static let medium = CompatDetent()
+    static let large = CompatDetent()
+}
+
+extension View {
+    func navigationSplitViewStyle(_ style: CompatSplitStyle) -> some View { self }
+    func toolbarBackground(_ style: Material, for placement: CompatToolbarPlacement) -> some View { self }
+    func toolbarBackground(_ visibility: Visibility, for placement: CompatToolbarPlacement) -> some View { self }
+    func scrollContentBackground(_ visibility: Visibility) -> some View { self }
+    func presentationDetents(_ detents: Set<CompatDetent>) -> some View { self }
+    func presentationDragIndicator(_ visibility: Visibility) -> some View { self }
+}
+
+struct LabeledContent: View {
+    private let title: String
+    private let value: String
+    init(_ title: String, value: String) {
+        self.title = title
+        self.value = value
+    }
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(value).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct ShareLink<Label: View>: View {
+    private let item: String
+    private let label: Label
+    @State private var showShare = false
+    init(item: String, @ViewBuilder label: () -> Label) {
+        self.item = item
+        self.label = label()
+    }
+    var body: some View {
+        Button { showShare = true } label: { label }
+            .sheet(isPresented: $showShare) {
+                ShareSheet(items: [item])
+            }
     }
 }

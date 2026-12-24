@@ -29,11 +29,20 @@ enum LCSign {
     /// 通用导入（软件源等非 GitHub 资产用）：与 importAsset 同逻辑，
     /// 但镜像只对 github.com 链接套用——镜像站是 GitHub 加速前缀，
     /// 套到第三方直链上只会拼出无效地址，故非 GitHub 链接原样传入。
+    /// forceMirror 为源级「下载走镜像」：不看全局开关、填了前缀就套。
     @MainActor
-    static func importURLString(_ urlString: String, fileName: String, sha256Hex: String?) {
+    static func importURLString(_ urlString: String, fileName: String,
+                                sha256Hex: String?, forceMirror: Bool = false) {
         let host = URL(string: urlString)?.host?.lowercased() ?? ""
         let isGitHub = host == "github.com" || host.hasSuffix(".github.com")
-        let effectiveURL = isGitHub ? AppSettings.shared.mirrored(urlString) : urlString
+        let effectiveURL: String
+        if isGitHub && forceMirror && AppSettings.shared.hasMirrorPrefix {
+            effectiveURL = AppSettings.shared.mirroredWithPrefix(urlString)
+        } else if isGitHub {
+            effectiveURL = AppSettings.shared.mirrored(urlString)
+        } else {
+            effectiveURL = urlString
+        }
         guard let url = LCSignURLBuilder.importURL(
             downloadURL: effectiveURL,
             fileName: fileName,

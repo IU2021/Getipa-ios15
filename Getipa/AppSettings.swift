@@ -5,14 +5,46 @@ import Foundation
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
 
+    /// 旧全局开关（v1.3.1 起语义收窄为「新监控项目的默认通道」）：
+    /// 商店筛选/搜索/详情/自更新下载仍按它决定是否含预发布，
+    /// 更新检查改按每个 TrackedItem.channel 过滤。
+    /// 与 defaultChannel 双向同步：开 = 默认 Beta，关 = 默认稳定；
+    /// 已单独设为 Nightly 的默认通道不会被「开」降回 Beta。
+    /// 设置页文案仍是「包含预发布版本」（SettingsView 不在本子任务范围，
+    /// 后续改名为「默认发布通道」时只需换 UI 绑定到 defaultChannel）。
     @Published var includePrerelease: Bool {
-        didSet { UserDefaults.standard.set(includePrerelease, forKey: "includePrerelease") }
+        didSet {
+            UserDefaults.standard.set(includePrerelease, forKey: "includePrerelease")
+            if includePrerelease {
+                if defaultChannel == .stable { defaultChannel = .beta }
+            } else if defaultChannel != .stable {
+                defaultChannel = .stable
+            }
+        }
+    }
+    /// 新建监控项目（下载/收藏/转入 LCSign）的默认发布通道（v1.3.1）。
+    /// 旧设置 includePrerelease 开启的用户首次升级时迁移为 beta，
+    /// 与存量条目的一次性迁移（LibraryStore）保持一致。
+    @Published var defaultChannel: ReleaseChannel {
+        didSet {
+            UserDefaults.standard.set(defaultChannel.rawValue,
+                                      forKey: "defaultReleaseChannel")
+            let include = defaultChannel != .stable
+            if includePrerelease != include { includePrerelease = include }
+        }
     }
     @Published var mirrorEnabled: Bool {
         didSet { UserDefaults.standard.set(mirrorEnabled, forKey: "mirrorEnabled") }
     }
     @Published var mirrorPrefix: String {
         didSet { UserDefaults.standard.set(mirrorPrefix, forKey: "mirrorPrefix") }
+    }
+    /// 展示加速（v1.3.5）：首页展示类 GitHub 链接（推荐/推送源列表、
+    /// 热门池、图标）默认套镜像加载、失败回退直连，解决首装直连
+    /// 加载慢/空白。默认开，可在设置关闭；IPA 下载不受此开关影响。
+    @Published var displayMirrorEnabled: Bool {
+        didSet { UserDefaults.standard.set(displayMirrorEnabled,
+                                           forKey: "displayMirrorEnabled") }
     }
     /// 热门精选每页显示条数（3~10，默认 3）。
     @Published var hotPageSize: Int {
@@ -27,20 +59,59 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(downloadCompleteAlertEnabled,
                                            forKey: "downloadCompleteAlertEnabled") }
     }
+    /// 通知分类开关（v1.4.7，默认全开保持原行为）。
+    @Published var notifyUpdateEnabled: Bool {
+        didSet { UserDefaults.standard.set(notifyUpdateEnabled, forKey: "notifyUpdateEnabled") }
+    }
+    @Published var notifyShortcutCardEnabled: Bool {
+        didSet { UserDefaults.standard.set(notifyShortcutCardEnabled, forKey: "notifyShortcutCardEnabled") }
+    }
+    @Published var notifyNoUpdateEnabled: Bool {
+        didSet { UserDefaults.standard.set(notifyNoUpdateEnabled, forKey: "notifyNoUpdateEnabled") }
+    }
+    /// 界面语言（v1.5.7）：system 跟随系统 / zh-Hans / zh-Hant / en。
+    /// L10n 直接读同一 UserDefaults key；此处 @Published 供界面切换时重建。
+    @Published var appLanguage: String {
+        didSet { UserDefaults.standard.set(appLanguage, forKey: "appLanguage") }
+    }
     /// 当前 tab（0 商店 1 搜索 2 已下载 3 更新 4 设置），供限额提示等直达设置页。
     @Published var selectedTab = 0
     /// 仅用于界面显示「已设置/未设置」，不回显完整 Token。
     @Published private(set) var hasToken: Bool
 
     private init() {
-        includePrerelease = UserDefaults.standard.bool(forKey: "includePrerelease")
+        let savedIncludePrerelease =
+            UserDefaults.standard.bool(forKey: "includePrerelease")
+        if let savedChannel = UserDefaults.standard.string(forKey: "defaultReleaseChannel")
+            .flatMap(ReleaseChannel.init(rawValue:)) {
+            defaultChannel = savedChannel
+            // 两处存储不一致时以 defaultChannel 为准并回写同步。
+            let include = savedChannel != .stable
+            includePrerelease = include
+            if include != savedIncludePrerelease {
+                UserDefaults.standard.set(include, forKey: "includePrerelease")
+            }
+        } else {
+            // 首次升级到 v1.3.1：旧开关开 → 新项目默认 Beta，关 → 稳定。
+            includePrerelease = savedIncludePrerelease
+            let channel: ReleaseChannel = savedIncludePrerelease ? .beta : .stable
+            defaultChannel = channel
+            UserDefaults.standard.set(channel.rawValue,
+                                      forKey: "defaultReleaseChannel")
+        }
         mirrorEnabled = UserDefaults.standard.bool(forKey: "mirrorEnabled")
         mirrorPrefix = UserDefaults.standard.string(forKey: "mirrorPrefix") ?? ""
+        displayMirrorEnabled =
+            UserDefaults.standard.object(forKey: "displayMirrorEnabled") as? Bool ?? true
         let savedPageSize = UserDefaults.standard.integer(forKey: "hotPageSize")
         hotPageSize = savedPageSize == 0 ? 3 : min(10, max(3, savedPageSize))
         // 默认开：未保存过时 object(forKey:) 为 nil，按 true 处理。
         downloadCompleteAlertEnabled =
             UserDefaults.standard.object(forKey: "downloadCompleteAlertEnabled") as? Bool ?? true
+        notifyUpdateEnabled = UserDefaults.standard.object(forKey: "notifyUpdateEnabled") as? Bool ?? true
+        notifyShortcutCardEnabled = UserDefaults.standard.object(forKey: "notifyShortcutCardEnabled") as? Bool ?? true
+        notifyNoUpdateEnabled = UserDefaults.standard.object(forKey: "notifyNoUpdateEnabled") as? Bool ?? true
+        appLanguage = UserDefaults.standard.string(forKey: "appLanguage") ?? "system"
         hasToken = KeychainStore.loadToken() != nil
     }
 
@@ -72,17 +143,98 @@ final class AppSettings: ObservableObject {
     func mirrored(_ urlString: String) -> String {
         MirrorApplier.apply(prefix: mirrorPrefix, enabled: mirrorEnabled, to: urlString)
     }
+
+    /// 镜像前缀是否已填写（源级镜像开关据此判断能否生效）。
+    var hasMirrorPrefix: Bool {
+        !mirrorPrefix.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// 不看全局开关、只要填了前缀就套镜像（源级「下载走镜像」用，
+    /// 域名过滤由 SourceMirror 负责）。
+    func mirroredWithPrefix(_ urlString: String) -> String {
+        MirrorApplier.apply(prefix: mirrorPrefix, enabled: true, to: urlString)
+    }
+}
+
+/// 展示加速（v1.3.5）：只改写 GitHub 展示类链接（github.com /
+/// *.github.com / raw.githubusercontent.com / *.githubusercontent.com），
+/// 优先镜像、失败回退直连。非 GitHub 链接与已套前缀的链接原样。
+/// 前缀取用户填写的镜像前缀，未填时用内置第一条。
+/// 非主 actor 上下文（网络拉取）也可直接调用：开关与前缀读 UserDefaults。
+enum DisplayMirror {
+    static var isEnabled: Bool {
+        UserDefaults.standard.object(forKey: "displayMirrorEnabled") as? Bool ?? true
+    }
+
+    static var prefix: String {
+        let custom = (UserDefaults.standard.string(forKey: "mirrorPrefix") ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return custom.isEmpty ? MirrorExamples.prefixes[0] : custom
+    }
+
+    static func isGitHubDisplayHost(_ urlString: String) -> Bool {
+        let host = URL(string: urlString)?.host?.lowercased() ?? ""
+        return host == "github.com" || host.hasSuffix(".github.com")
+            || host == "raw.githubusercontent.com"
+            || host.hasSuffix(".githubusercontent.com")
+    }
+
+    /// 候选地址：镜像在前、直连兜底；不适用时只有原地址。
+    static func candidates(for urlString: String) -> [String] {
+        guard isEnabled, isGitHubDisplayHost(urlString) else { return [urlString] }
+        let mirrored = MirrorApplier.apply(prefix: prefix, enabled: true, to: urlString)
+        return mirrored == urlString ? [urlString] : [mirrored, urlString]
+    }
+
+    /// 按候选顺序拉取，任一成功（HTTP 200）即返回；全失败抛最后一个错误。
+    /// cacheBust（v1.3.6）：推荐/推送源/桌宠清单等远程列表加时间戳
+    /// 查询 + no-cache 头，绕镜像/CDN 旧缓存，推送后刷新即见。
+    static func data(from urlString: String,
+                     timeout: TimeInterval = 12,
+                     cacheBust: Bool = false) async throws -> Data {
+        var lastError: Error = URLError(.badURL)
+        for candidate in candidates(for: urlString) {
+            let candidate = cacheBust ? Self.busted(candidate) : candidate
+            guard let url = URL(string: candidate) else { continue }
+            var request = URLRequest(url: url)
+            request.timeoutInterval = timeout
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            if cacheBust {
+                request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+                request.setValue("no-cache", forHTTPHeaderField: "Pragma")
+            }
+            request.setValue("Getipa/1.5.7 (iOS)", forHTTPHeaderField: "User-Agent")
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                if let http = response as? HTTPURLResponse, http.statusCode == 200 {
+                    return data
+                }
+                lastError = URLError(.badServerResponse)
+            } catch let error as URLError where error.code == .cancelled {
+                throw CancellationError()
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
+    private static func busted(_ urlString: String) -> String {
+        let stamp = Int(Date().timeIntervalSince1970)
+        return urlString + (urlString.contains("?") ? "&" : "?") + "_t=\(stamp)"
+    }
 }
 
 /// 自带可选下载镜像前缀示例（设置页点选自动填入）。
 /// 约定：每次发版前必须用真实 Release 资产逐条实测可用性，失效的更换为新的可用前缀。
-/// 最近实测：2026-12-13，三条单连接均可用且下载内容与原链接一致；
-/// 同日并行分块实测发现镜像站普遍限制单 IP 并发（gh-proxy.com 并行时
+/// 最近实测：2026-12-21，gh-proxy.net 返回错误页已替换为 gh.noki.icu（206、哈希一致）；2026-12-16，gh-proxy.com / gh-proxy.org 正常（206、内容与直连一致），
+/// ghfast.top 连接失败已替换为 gh.noki.icu（206、内容一致）；
+/// 2026-12-13 并行分块实测发现镜像站普遍限制单 IP 并发（gh-proxy.com 并行时
 /// 有块卡死、gh-proxy.org 直接 429 限流），故镜像模式强制单连接下载。
 enum MirrorExamples {
     static let prefixes: [String] = [
         "https://gh-proxy.com/",
-        "https://ghfast.top/",
+        "https://gh.noki.icu/",
         "https://gh-proxy.org/",
     ]
 }
@@ -226,6 +378,10 @@ struct GetipaBackup: Codable {
         var mirrorPrefix: String?
         var hotPageSize: Int?
         var includePrerelease: Bool?
+        /// 默认发布通道（v1.3.1 新增，ReleaseChannel 原始值；
+        /// 旧备份缺失为 nil，导入时按 includePrerelease 推导，
+        /// 且旧备份的存量条目按 beta 迁移，见 BackupManager.apply）。
+        var defaultChannel: String?
         var downloadCompleteAlertEnabled: Bool?
     }
 }
@@ -374,6 +530,7 @@ enum BackupManager {
                 mirrorPrefix: settings.mirrorPrefix,
                 hotPageSize: settings.hotPageSize,
                 includePrerelease: settings.includePrerelease,
+                defaultChannel: settings.defaultChannel.rawValue,
                 downloadCompleteAlertEnabled: settings.downloadCompleteAlertEnabled))
     }
 
@@ -462,6 +619,15 @@ enum BackupManager {
             }
             var item = item
             if item.isSelf { item.isPaused = false }
+            // 通道迁移：v1.3.1 之前的备份没有 defaultChannel 字段，
+            // 条目 channel 解码默认 stable；若旧全局开关开着，旧行为是
+            // 全部项目都含预发布，导入时把 GitHub 条目迁为 beta 还原。
+            // 新备份必带 defaultChannel，条目的显式通道原样保留。
+            if backup.settings.defaultChannel == nil,
+               backup.settings.includePrerelease == true,
+               !item.isSourceItem {
+                item.channel = .beta
+            }
             if let index = trackedIndexByID[item.id] {
                 mergedTracked[index] = item
             } else {
@@ -527,7 +693,14 @@ enum BackupManager {
         if let value = imported.mirrorEnabled { settings.mirrorEnabled = value }
         if let value = imported.mirrorPrefix { settings.mirrorPrefix = value }
         if let value = imported.hotPageSize { settings.hotPageSize = value }
-        if let value = imported.includePrerelease { settings.includePrerelease = value }
+        // 默认通道优先：新备份带 defaultChannel 时以它为准
+        // （赋值自动同步 includePrerelease）；旧备份只有开关时按开关推导。
+        if let raw = imported.defaultChannel,
+           let channel = ReleaseChannel(rawValue: raw) {
+            settings.defaultChannel = channel
+        } else if let value = imported.includePrerelease {
+            settings.includePrerelease = value
+        }
         if let value = imported.downloadCompleteAlertEnabled {
             settings.downloadCompleteAlertEnabled = value
         }

@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 #if canImport(Translation)
-import Translation
 #endif
 
 struct DetailView: View {
@@ -49,22 +48,24 @@ struct DetailView: View {
             .padding()
         }
         .background(Color(.systemGroupedBackground))
+        .toolbarBackground(.regularMaterial, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
         .navigationTitle(item.repo.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 // 项目分享：文本含项目名、GitHub 链接与推荐语/简介（ShareLink iOS 16 可用）。
-                CompatShareLink(item: shareText) {
+                ShareLink(item: shareText) {
                     Image(systemName: "square.and.arrow.up")
                 }
-                .accessibilityLabel("分享这个项目")
+                .accessibilityLabel(Text(L10n.t("分享这个项目")))
                 // 屏蔽按钮在收藏按钮旁边：屏蔽后永不主动出现在热门精选，
                 // 手动搜索仍可搜到；点选前弹窗确认防误触。
                 Button {
                     if isBlocked {
                         HotBlockStore.unblock(id: item.id)
                         isBlocked = false
-                        copiedMessage = "已解除屏蔽，该项目可再次出现在热门精选。"
+                        copiedMessage = L10n.t("已解除屏蔽，该项目可再次出现在热门精选。")
                     } else {
                         showBlockConfirm = true
                     }
@@ -72,26 +73,26 @@ struct DetailView: View {
                     Image(systemName: isBlocked ? "eye.slash.fill" : "eye.slash")
                         .foregroundStyle(isBlocked ? .red : .primary)
                 }
-                .accessibilityLabel(isBlocked ? "解除屏蔽" : "屏蔽，不再推荐")
+                .accessibilityLabel(Text(isBlocked ? L10n.t("解除屏蔽") : L10n.t("屏蔽，不再推荐")))
                 Button {
                     library.toggleFavorite(item: item)
                 } label: {
                     Image(systemName: isFavorite ? "heart.fill" : "heart")
                         .foregroundStyle(isFavorite ? .pink : .primary)
                 }
-                .accessibilityLabel(isFavorite ? "取消收藏" : "收藏并关注更新")
+                .accessibilityLabel(Text(isFavorite ? L10n.t("取消收藏") : L10n.t("收藏并关注更新")))
             }
         }
-        .confirmationDialog("屏蔽这个项目？", isPresented: $showBlockConfirm,
+        .confirmationDialog(L10n.t("屏蔽这个项目？"), isPresented: $showBlockConfirm,
                             titleVisibility: .visible) {
-            Button("屏蔽，不再推荐", role: .destructive) {
+            Button(L10n.t("屏蔽，不再推荐"), role: .destructive) {
                 HotBlockStore.block(id: item.id, fullName: item.repo.fullName)
                 isBlocked = true
-                copiedMessage = "已屏蔽，热门精选不再推荐该项目；手动搜索仍可找到，可在详情页或设置里解除屏蔽。"
+                copiedMessage = L10n.t("已屏蔽，热门精选不再推荐该项目；手动搜索仍可找到，可在详情页或设置里解除屏蔽。")
             }
-            Button("取消", role: .cancel) {}
+            Button(L10n.t("取消"), role: .cancel) {}
         } message: {
-            Text("屏蔽后，\(item.repo.fullName) 将永不主动出现在热门精选；你仍可手动搜索到它。")
+            Text(L10n.f("屏蔽后，%@ 将永不主动出现在热门精选；你仍可手动搜索到它。", String(describing: item.repo.fullName)))
         }
         .sheet(isPresented: $showHistory) {
             historySheet
@@ -99,11 +100,11 @@ struct DetailView: View {
         .task {
             isBlocked = HotBlockStore.isBlocked(id: item.id)
         }
-        .alert("提示", isPresented: Binding(
+        .alert(L10n.t("提示"), isPresented: Binding(
             get: { copiedMessage != nil },
             set: { if !$0 { copiedMessage = nil } }
         )) {
-            Button("知道了", role: .cancel) { copiedMessage = nil }
+            Button(L10n.t("知道了"), role: .cancel) { copiedMessage = nil }
         } message: {
             Text(copiedMessage ?? "")
         }
@@ -149,7 +150,7 @@ struct DetailView: View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "seal.fill").foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 3) {
-                Text("少年歌行pro推荐")
+                Text(L10n.t("少年歌行pro推荐"))
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.orange)
                 Text(note).font(.body)
@@ -166,22 +167,22 @@ struct DetailView: View {
     /// 最新版默认突出显示（绿框 +「最新版」徽标）；全部历史版本进 sheet 按需拉取。
     private var releaseSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("IPA 下载")
+            Text(L10n.t("IPA 下载"))
                 .font(.headline)
             releaseCard(release: item.release, isLatest: true)
             Button {
                 showHistory = true
             } label: {
                 Label(historyLoaded
-                      ? "查看全部版本（共 \(historyReleases.count) 个）"
-                      : "查看全部版本 / 历史版本下载",
+                      ? L10n.f("查看全部版本（共 %@ 个）", String(describing: historyReleases.count))
+                      : L10n.t("查看全部版本 / 历史版本下载"),
                       systemImage: "clock.arrow.circlepath")
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
             if !LCSign.isInstalled {
-                Label("未检测到 LCSign：一键转入不可用，可先下载到本地，再用你自己的签名工具处理。",
+                Label(L10n.t("未检测到 LCSign：一键转入不可用，可先下载到本地，再用你自己的签名工具处理。"),
                       systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.orange)
@@ -195,8 +196,8 @@ struct DetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Badge(text: release.tagName, color: .indigo)
-                if isLatest { Badge(text: "最新版", color: .green) }
-                if release.prerelease { Badge(text: "预发布", color: .orange) }
+                if isLatest { Badge(text: L10n.t("最新版"), color: .green) }
+                if release.prerelease { Badge(text: L10n.t("预发布"), color: .orange) }
                 Text(release.displayName)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
@@ -206,7 +207,7 @@ struct DetailView: View {
                     .foregroundStyle(.secondary)
             }
             if release.ipaAssets.isEmpty {
-                Label("无 IPA 资产，不可下载", systemImage: "nosign")
+                Label(L10n.t("无 IPA 资产，不可下载"), systemImage: "nosign")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -232,12 +233,12 @@ struct DetailView: View {
     /// 草稿不展示（公开不可下载，与更新页手动确认版本一致）；
     /// 每个版本列其 IPA 资产，下载/转 LCSign/复制直链与最新版同一链路。
     private var historySheet: some View {
-        NavigationView {
+        NavigationStack {
             Group {
                 if !historyLoaded && historyError == nil {
                     VStack(spacing: 12) {
                         ProgressView()
-                        Text("正在加载全部版本…")
+                        Text(L10n.t("正在加载全部版本…"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -246,10 +247,10 @@ struct DetailView: View {
                     VStack(spacing: 14) {
                         EmptyStateView(
                             icon: "exclamationmark.triangle",
-                            title: "版本列表加载失败",
+                            title: L10n.t("版本列表加载失败"),
                             message: historyError
                         )
-                        Button("重试") {
+                        Button(L10n.t("重试")) {
                             Task { await loadHistory() }
                         }
                         .buttonStyle(.borderedProminent)
@@ -258,8 +259,8 @@ struct DetailView: View {
                 } else if historyReleases.isEmpty {
                     EmptyStateView(
                         icon: "tag",
-                        title: "没有可显示的版本",
-                        message: "该仓库没有公开 Release。"
+                        title: L10n.t("没有可显示的版本"),
+                        message: L10n.t("该仓库没有公开 Release。")
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -267,7 +268,7 @@ struct DetailView: View {
                         LazyVStack(alignment: .leading, spacing: 12) {
                             if let historyError {
                                 // 已有列表时刷新失败：保留旧列表并提示，不整页报错。
-                                Label("刷新失败，显示的是上次加载的列表：\(historyError)",
+                                Label(L10n.f("刷新失败，显示的是上次加载的列表：%@", String(describing: historyError)),
                                       systemImage: "exclamationmark.triangle")
                                     .font(.caption)
                                     .foregroundStyle(.orange)
@@ -286,7 +287,7 @@ struct DetailView: View {
                 }
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("全部版本")
+            .navigationTitle(L10n.t("全部版本"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -301,22 +302,24 @@ struct DetailView: View {
                         }
                     }
                     .disabled(isLoadingHistory)
-                    .accessibilityLabel("重新加载版本列表")
+                    .accessibilityLabel(Text(L10n.t("重新加载版本列表")))
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("完成") { showHistory = false }
+                    Button(L10n.t("完成")) { showHistory = false }
                 }
             }
             .task {
                 await loadHistory()
             }
         }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
     }
 
     private var historyFooterText: String {
-        var text = "共 \(historyReleases.count) 个版本，含预发布（已标注）。下载历史版本会进「已下载」记录；下载或转入旧版本不会把更新监控的已知版本改低，新版提醒不受影响。"
+        var text = L10n.f("共 %@ 个版本，含预发布（已标注）。下载历史版本会进「已下载」记录；下载或转入旧版本不会把更新监控的已知版本改低，新版提醒不受影响。", String(describing: historyReleases.count))
         if historyReleases.count >= 100 {
-            text += "仅显示最近 100 个版本。"
+            text += L10n.t("仅显示最近 100 个版本。")
         }
         return text
     }
@@ -331,7 +334,7 @@ struct DetailView: View {
                             .font(.subheadline.weight(.medium))
                             .lineLimit(2)
                         if isDownloaded(release: release, asset: asset) {
-                            Badge(text: "已下载", color: .green)
+                            Badge(text: L10n.t("已下载"), color: .green)
                         }
                     }
                     Text("\(Format.fileSize(asset.size)) · \(Format.date(asset.updatedAt))")
@@ -344,11 +347,11 @@ struct DetailView: View {
             if let progress = downloads.progressByURL[asset.browserDownloadURL] {
                 ProgressView(value: progress.fraction)
                 HStack {
-                    Text("下载中 \(Int(progress.fraction * 100))%（\(Format.fileSize(progress.receivedBytes)) / \(Format.fileSize(progress.totalBytes))）\(progress.speedBytesPerSecond > 0 ? " · \(Format.speed(progress.speedBytesPerSecond))" : "")")
+                    Text(L10n.f("下载中 %@%（%@ / %@）%@", String(describing: Int(progress.fraction * 100)), String(describing: Format.fileSize(progress.receivedBytes)), String(describing: Format.fileSize(progress.totalBytes)), String(describing: progress.speedBytesPerSecond > 0 ? " · \(Format.speed(progress.speedBytesPerSecond))" : "")))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("取消") {
+                    Button(L10n.t("取消")) {
                         downloads.cancelDownload(url: asset.browserDownloadURL)
                     }
                     .font(.caption)
@@ -364,7 +367,7 @@ struct DetailView: View {
                             library.trackImported(item: item, release: release)
                         }
                     } label: {
-                        Label("一键转入 LCSign", systemImage: "paperplane.fill")
+                        Label(L10n.t("一键转入 LCSign"), systemImage: "paperplane.fill")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                     }
@@ -374,7 +377,7 @@ struct DetailView: View {
                     Button {
                         downloads.startDownload(item: itemWith(release: release), asset: asset)
                     } label: {
-                        Label("下载到本地", systemImage: "arrow.down.circle")
+                        Label(L10n.t("下载到本地"), systemImage: "arrow.down.circle")
                             .font(.subheadline)
                     }
                     .buttonStyle(.bordered)
@@ -393,7 +396,7 @@ struct DetailView: View {
                                              ? .green : .primary)
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityLabel("复制直链")
+                    .accessibilityLabel(Text(L10n.t("复制直链")))
                 }
             }
         }
@@ -428,23 +431,10 @@ struct DetailView: View {
 
     // MARK: - 项目分享
 
-    /// 分享文本：项目名、推荐语（无则简介）、最新版本与 GitHub 链接。
+    /// 分享文本（纯净分享）：只保留 App 名+版本+仓库地址，
+    /// 不带推荐语/简介等附加信息，方便转发编辑。
     private var shareText: String {
-        var lines = ["\(item.repo.name)（\(item.repo.fullName)）"]
-        if let note = item.recommendationNote, !note.isEmpty {
-            lines.append("少年歌行pro推荐：\(Self.truncated(note))")
-        } else if let description = item.repo.description, !description.isEmpty {
-            lines.append(Self.truncated(description))
-        }
-        lines.append("最新版本：\(item.release.tagName)")
-        lines.append("GitHub：\(item.repo.htmlURL)")
-        lines.append("用 Getipa 可下载 IPA 并一键转入 LCSign 签名安装。")
-        return lines.joined(separator: "\n")
-    }
-
-    private static func truncated(_ text: String, limit: Int = 200) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.count > limit ? String(trimmed.prefix(limit)) + "…" : trimmed
+        "\(item.repo.name) \(item.release.tagName)\nGitHub：\(item.repo.htmlURL)"
     }
 
     /// 说明粗略行数（按换行统计），决定是否需要折叠按钮。
@@ -456,7 +446,7 @@ struct DetailView: View {
         let needsCollapse = notesLineCount(body) > 30
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Release 说明（\(item.release.tagName)）")
+                Text(L10n.f("Release 说明（%@）", String(describing: item.release.tagName)))
                     .font(.headline)
                 Spacer()
                 translationButton(body)
@@ -470,7 +460,7 @@ struct DetailView: View {
                 Button {
                     withAnimation { notesExpanded.toggle() }
                 } label: {
-                    Label(notesExpanded ? "收起说明" : "展开全部",
+                    Label(notesExpanded ? L10n.t("收起说明") : L10n.t("展开全部"),
                           systemImage: notesExpanded ? "chevron.up" : "chevron.down")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
@@ -491,13 +481,13 @@ struct DetailView: View {
             Button {
                 showTranslation = true
             } label: {
-                Label("翻译说明", systemImage: "character.bubble")
+                Label(L10n.t("翻译说明"), systemImage: "character.bubble")
                     .font(.caption.weight(.semibold))
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
         } else {
-            Text("翻译需 iOS 17.4+")
+            Text(L10n.t("翻译需 iOS 17.4+"))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -505,20 +495,20 @@ struct DetailView: View {
 
     private var linksSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            CompatShareLink(item: shareText) {
-                Label("分享这个项目", systemImage: "square.and.arrow.up")
+            ShareLink(item: shareText) {
+                Label(L10n.t("分享这个项目"), systemImage: "square.and.arrow.up")
             }
             if let url = URL(string: item.repo.htmlURL) {
                 Link(destination: url) {
-                    Label("在 GitHub 查看仓库", systemImage: "safari")
+                    Label(L10n.t("在 GitHub 查看仓库"), systemImage: "safari")
                 }
             }
             if let url = URL(string: item.release.htmlURL) {
                 Link(destination: url) {
-                    Label("在 GitHub 查看此 Release", systemImage: "tag")
+                    Label(L10n.t("在 GitHub 查看此 Release"), systemImage: "tag")
                 }
             }
-            Text("IPA 为未签名或第三方签名包，签名与安装在 LCSign 中用你自己的证书完成。下载内容风险自担，请只安装你信任的开源项目。")
+            Text(L10n.t("IPA 为未签名或第三方签名包，签名与安装在 LCSign 中用你自己的证书完成。下载内容风险自担，请只安装你信任的开源项目。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -552,13 +542,5 @@ struct DetailView: View {
 private struct NotesTranslationModifier: ViewModifier {
     @Binding var isPresented: Bool
     let text: String
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 17.4, *) {
-            content.translationPresentation(isPresented: $isPresented, text: text)
-        } else {
-            content
-        }
-    }
+    func body(content: Content) -> some View { content }
 }

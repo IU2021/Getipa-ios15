@@ -182,4 +182,193 @@ final class GetipaTests: XCTestCase {
             latestTag: "v1.0.8", currentTag: "v1.0.7",
             skippedTag: nil, snoozedTag: "v1.0.8", snoozedDay: "2026-12-14", today: today))
     }
+
+    // MARK: - 相对日期与源内排序（v1.3.0）
+
+    func testRelativeDate() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertNil(Format.relativeDate(nil, now: now))
+        XCTAssertEqual(Format.relativeDate(now, now: now), "今天")
+        XCTAssertEqual(Format.relativeDate(now.addingTimeInterval(-86_400), now: now), "昨天")
+        XCTAssertEqual(Format.relativeDate(now.addingTimeInterval(-5 * 86_400), now: now), "5 天前")
+        XCTAssertEqual(Format.relativeDate(now.addingTimeInterval(-60 * 86_400), now: now),
+                       Format.date(now.addingTimeInterval(-60 * 86_400)))
+    }
+
+    func testSourceAppSort() {
+        func app(_ name: String, daysAgo: Double?, size: Int64?) -> SourceApp {
+            SourceApp(key: name, name: name, versions: [SourceVersion(
+                version: "1.0",
+                date: daysAgo.map { Date(timeIntervalSince1970: 1_800_000_000 - $0 * 86_400) },
+                downloadURL: "https://example.com/\(name).ipa", size: size)])
+        }
+        let apps = [app("Beta", daysAgo: 10, size: 300),
+                    app("alpha", daysAgo: 1, size: 100),
+                    app("Gamma", daysAgo: nil, size: 200)]
+        XCTAssertEqual(SourceAppSort.updated.sorted(apps).map(\.name),
+                       ["alpha", "Beta", "Gamma"])
+        XCTAssertEqual(SourceAppSort.name.sorted(apps).map(\.name),
+                       ["alpha", "Beta", "Gamma"])
+        XCTAssertEqual(SourceAppSort.size.sorted(apps).map(\.name),
+                       ["Beta", "Gamma", "alpha"])
+    }
+
+    // MARK: - 推送源卡样式与头像字段（v1.3.5）
+
+    func testFeaturedCardStyleRotation() {
+        XCTAssertEqual(FeaturedCardStyle.all.count, 6)
+        XCTAssertEqual(FeaturedCardStyle.resolve(styleField: nil, index: 0).name, "blackGold")
+        XCTAssertEqual(FeaturedCardStyle.resolve(styleField: nil, index: 1).name, "starPurple")
+        XCTAssertEqual(FeaturedCardStyle.resolve(styleField: nil, index: 6).name, "blackGold")
+        XCTAssertEqual(FeaturedCardStyle.resolve(styleField: "lava", index: 0).name, "lava")
+        XCTAssertEqual(FeaturedCardStyle.resolve(styleField: "极光蓝", index: 0).name, "aurora")
+        XCTAssertEqual(FeaturedCardStyle.resolve(styleField: "unknown", index: 2).name, "emerald")
+    }
+
+    // MARK: - 自定义源自动刷新节流
+
+    func testSourceAutoRefreshStaleness() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        // 从未刷新且从未尝试 → 过期，进页自动拉。
+        XCTAssertTrue(SourceStore.isStaleForAutoRefresh(
+            lastRefreshedAt: nil, lastAttemptAt: nil, now: now))
+        // 15 分钟内刚刷过 → 不重复拉。
+        XCTAssertFalse(SourceStore.isStaleForAutoRefresh(
+            lastRefreshedAt: now.addingTimeInterval(-14 * 60),
+            lastAttemptAt: nil, now: now))
+        // 恰好满 15 分钟 → 过期。
+        XCTAssertTrue(SourceStore.isStaleForAutoRefresh(
+            lastRefreshedAt: now.addingTimeInterval(-15 * 60),
+            lastAttemptAt: nil, now: now))
+        // 上次失败尝试在间隔内（成功时间更旧）→ 靠尝试时间节流，不连环重试坏源。
+        XCTAssertFalse(SourceStore.isStaleForAutoRefresh(
+            lastRefreshedAt: now.addingTimeInterval(-3600),
+            lastAttemptAt: now.addingTimeInterval(-60), now: now))
+        // 失败尝试也已过期 → 允许再试。
+        XCTAssertTrue(SourceStore.isStaleForAutoRefresh(
+            lastRefreshedAt: nil,
+            lastAttemptAt: now.addingTimeInterval(-16 * 60), now: now))
+        // 时钟偏差（刷新时间在未来）→ 不触发。
+        XCTAssertFalse(SourceStore.isStaleForAutoRefresh(
+            lastRefreshedAt: now.addingTimeInterval(3600),
+            lastAttemptAt: nil, now: now))
+    }
+
+    func testFeaturedSourceIconAndStyleDecode() throws {
+        let json = """
+        {"name":"Laincat 工具箱","url":"https://example.com/apps.json",
+         "iconURL":"https://github.com/laincat.png?size=512","style":"emerald"}
+        """
+        let decoded = try JSONDecoder().decode(
+            FeaturedSource.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.iconURL, "https://github.com/laincat.png?size=512")
+        XCTAssertEqual(decoded.style, "emerald")
+        // 旧数据缺字段不拖垮解码
+        let legacy = try JSONDecoder().decode(
+            FeaturedSource.self,
+            from: Data(#"{"name":"旧源","url":"https://example.com/a.json"}"#.utf8))
+        XCTAssertNil(legacy.iconURL)
+        XCTAssertNil(legacy.style)
+    }
+
+    // MARK: - 分享批次（v1.5.4）
+
+    func testShareExtractLinksDedupeAndPunctuation() {
+        let text = "看 https://github.com/owner/repo/releases，好 https://github.com/owner/repo/releases 还有 altstore://source?url=https://example.com/apps.json。"
+        let result = ShareTextTools.extractLinks(from: text)
+        XCTAssertEqual(result.links.count, 2)
+        XCTAssertTrue(result.links[0].contains("github.com/owner/repo"))
+        XCTAssertTrue(result.links[1].hasPrefix("altstore://"))
+        XCTAssertEqual(result.truncated, 0)
+    }
+
+    func testShareSanitizedFileNamePreventsTraversal() {
+        XCTAssertEqual(ShareTextTools.sanitizedFileName("../../etc/passwd.ipa"),
+                       "passwd.ipa")
+        XCTAssertEqual(ShareTextTools.sanitizedFileName("a/b\\c.ipa"), "c.ipa")
+    }
+
+    func testShareBatchInlineRoundTrip() {
+        let manifest = ShareBatchManifest(items: [
+            ShareRawItem(kind: .url, value: "https://github.com/owner/repo"),
+            ShareRawItem(kind: .text, value: "关键词"),
+        ])
+        let url = manifest.inlineRouteURL()
+        XCTAssertNotNil(url)
+        let data = URLComponents(url: url!, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "data" }?.value
+        let decoded = data.flatMap { ShareBatchManifest.decodeInline($0) }
+        XCTAssertEqual(decoded?.items.count, 2)
+        XCTAssertEqual(decoded?.id, manifest.id)
+    }
+
+    func testDownloadedItemOldDataDecodeAndExternalID() throws {
+        // 旧版 downloads.json 无 originKind 字段，必须兼容解码。
+        let oldJSON = """
+        [{"owner":"o","repo":"r","repoFullName":"o/r","tag":"v1",
+          "assetName":"a.ipa","fileName":"a.ipa","size":1,"sha256":null,
+          "checksumOK":null,"downloadURL":"https://example.com/a.ipa",
+          "downloadedAt":"2026-12-19T00:00:00Z","avatarURL":null}]
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let items = try decoder.decode([DownloadedItem].self,
+                                       from: Data(oldJSON.utf8))
+        XCTAssertNil(items.first?.originKind)
+        XCTAssertEqual(items.first?.id, "o/r/v1/a.ipa")
+
+        let sha = String(repeating: "a", count: 64)
+        let external = DownloadedItem(
+            owner: "external", repo: "import", repoFullName: "外部导入",
+            tag: "", assetName: "a.ipa", fileName: "a.ipa", size: 1,
+            sha256: sha, checksumOK: nil, downloadURL: "",
+            downloadedAt: Date(), avatarURL: nil,
+            originKind: DownloadedItem.externalImportOrigin)
+        XCTAssertTrue(external.isExternalImport)
+        XCTAssertEqual(external.id, "external/aaaaaaaaaaaaaaaa")
+    }
+
+    func testShareClassifierMainRules() {
+        if case .openRepo(let owner, let repo) =
+            ShareClassifierMain.classify(
+                urlString: "https://github.com/owner/repo/releases").action {
+            XCTAssertEqual(owner, "owner")
+            XCTAssertEqual(repo, "repo")
+        } else { XCTFail("Release 页应进详情") }
+        if case .download = ShareClassifierMain.classify(
+            urlString: "https://example.com/app.tipa").action {
+        } else { XCTFail("TIPA 直链应转下载") }
+        if case .addSource = ShareClassifierMain.classify(
+            urlString: "https://example.com/apps.json").action {
+        } else { XCTFail("JSON 应预览加源") }
+    }
+
+    func testShareGroupRenamedWithLegacyDualScan() {
+        XCTAssertEqual(ShareGroup.identifier, "group.8e0bc870a21520b9.1")
+        XCTAssertEqual(ShareGroup.legacyIdentifier, "group.com.sngx.getipa")
+        XCTAssertTrue(ShareGroup.identifiers.contains(ShareGroup.identifier))
+        XCTAssertTrue(ShareGroup.identifiers.contains(ShareGroup.legacyIdentifier))
+    }
+
+    func testPasteboardIndexRoundTripAndLegacyDecode() {
+        let manifest = ShareBatchManifest(items: [
+            ShareRawItem(kind: .file, value: "a.ipa", pasteboardIndex: 0)])
+        let decoded = ShareBatchManifest.decode(
+            ShareBatchManifest.encode(manifest)!)
+        XCTAssertEqual(decoded?.items.first?.pasteboardIndex, 0)
+        // 旧清单无 pasteboardIndex 字段仍可解码（历史兼容）。
+        let legacy = #"{"createdAt":"2026-12-20T00:00:00Z","id":"\#(manifest.id)","isComplete":true,"items":[{"id":"x","kind":"url","value":"https://example.com"}],"truncatedCount":0}"#
+        XCTAssertNotNil(ShareBatchManifest.decode(Data(legacy.utf8)))
+    }
+
+    @MainActor
+    func testShareResultDestinationsFromActualResults() {
+        let manifest = ShareBatchManifest(items: [
+            ShareRawItem(kind: .url, value: "https://github.com/o/r")])
+        let model = ShareBatchViewModel(
+            presentation: ShareBatchPresentation(
+                id: manifest.id, manifest: manifest, directory: nil))
+        XCTAssertTrue(model.resultDestinations.isEmpty)
+        XCTAssertEqual(model.failureCount, 0)
+    }
 }

@@ -167,14 +167,23 @@ final class DownloadManager: NSObject, ObservableObject {
         progressByURL[url] != nil
     }
 
+    /// forceMirror：源级「下载走镜像」（v1.2.0）。为 true 且链接是
+    /// GitHub 域名、已填镜像前缀时，不看全局开关套镜像并按镜像模式
+    /// 单连接下载；分块 / 看门狗等核心逻辑不变。
     func startDownload(item: StoreItem, asset: GHAsset,
+                       forceMirror: Bool = false,
                        onCompleted: ((DownloadedItem) -> Void)? = nil,
                        onFailed: ((String) -> Void)? = nil) {
         let originalURL = asset.browserDownloadURL
         if let onCompleted { completionHandlers[originalURL] = onCompleted }
         if let onFailed { failureHandlers[originalURL] = onFailed }
         guard jobsByURL[originalURL] == nil else { return }
-        let effectiveURLString = AppSettings.shared.mirrored(originalURL)
+        let sourceMirror = forceMirror
+            && AppSettings.shared.hasMirrorPrefix
+            && SourceMirror.isGitHubHosted(originalURL)
+        let effectiveURLString = sourceMirror
+            ? AppSettings.shared.mirroredWithPrefix(originalURL)
+            : AppSettings.shared.mirrored(originalURL)
         guard let effectiveURL = URL(string: effectiveURLString) else {
             errorMessage = "下载链接无效。"
             completionHandlers.removeValue(forKey: originalURL)
@@ -183,10 +192,14 @@ final class DownloadManager: NSObject, ObservableObject {
         }
         let pending = Pending(item: item, asset: asset,
                               originalURL: originalURL, effectiveURL: effectiveURL,
-                              usesMirror: AppSettings.shared.isMirrorActive)
+                              usesMirror: sourceMirror || AppSettings.shared.isMirrorActive)
         let job = Job(pending: pending)
         jobsByURL[originalURL] = job
         publishProgress(job: job, force: true)
+        // 下载开始通知（v1.4.7 三段回应之一，不碰下载核心逻辑）。
+        if AppSettings.shared.downloadCompleteAlertEnabled {
+            NotificationManager.notifyDownloadStarted(assetName: asset.name)
+        }
         // 脱离视图生命周期的任务：探测 Range 后决定分段或单连接。
         Task { [weak self] in
             await self?.begin(job: job)
@@ -262,7 +275,7 @@ final class DownloadManager: NSObject, ObservableObject {
 
     nonisolated private func makeRequest(url: URL) -> URLRequest {
         var request = URLRequest(url: url)
-        request.setValue("Getipa/1.1.0 (iOS)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Getipa/1.5.7 (iOS)", forHTTPHeaderField: "User-Agent")
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         request.cachePolicy = .reloadIgnoringLocalCacheData
         return request
@@ -727,6 +740,10 @@ final class DownloadManager: NSObject, ObservableObject {
             try FileManager.default.moveItem(at: tempURL, to: destination)
         } catch {
             errorMessage = "保存下载文件失败：\(error.localizedDescription)"
+            if AppSettings.shared.downloadCompleteAlertEnabled {
+                NotificationManager.notifyDownloadFailed(
+                    assetName: asset.name, reason: errorMessage ?? "保存失败。")
+            }
             completionHandlers.removeValue(forKey: pending.originalURL)
             failureHandlers.removeValue(forKey: pending.originalURL)?(errorMessage ?? "保存失败。")
             return
@@ -791,6 +808,13 @@ final class DownloadManager: NSObject, ObservableObject {
         let failureHandler = failureHandlers.removeValue(forKey: job.pending.originalURL)
         if (error as NSError).code != NSURLErrorCancelled {
             errorMessage = "下载失败：\(error.localizedDescription)"
+            // 下载失败通知（v1.4.7）：此前只有 App 内 errorMessage，
+            // 后台运行时用户无从知道；取消不通知。
+            if AppSettings.shared.downloadCompleteAlertEnabled {
+                NotificationManager.notifyDownloadFailed(
+                    assetName: job.pending.asset.name,
+                    reason: error.localizedDescription)
+            }
             failureHandler?(errorMessage ?? "下载失败。")
         } else {
             failureHandler?("下载已取消。")

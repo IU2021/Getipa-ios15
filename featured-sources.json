@@ -1,0 +1,28 @@
+{
+  "sources": [
+    {
+      "name": "Laincat 工具箱",
+      "url": "https://cnb.cool/laincat/AltStore/-/git/raw/main/apps.json",
+      "note": "中文精选源，121 个应用自动跟随上游 GitHub Release 更新，ACG/影视音乐、游戏模拟器、工具一应俱全，国内直连无需代理。",
+      "category": "精选源",
+      "appCount": 121,
+      "iconURL": "https://github.com/laincat.png?size=512"
+    },
+    {
+      "name": "FantasyPicks",
+      "url": "https://yescomputer.github.io/FantasyPicks/source.json",
+      "note": "精选 iOS 旁载应用索引源，98 个应用，IPA 直连原作者 GitHub Releases 不重托管，漫画阅读、影音、模拟器与侧载工具齐全。",
+      "category": "精选源",
+      "appCount": 98,
+      "iconURL": "https://github.com/yescomputer.png?size=512"
+    },
+    {
+      "name": "Kevin's GitHub Sideload Source",
+      "url": "https://kb01111.github.io/Sideload-Sources/source.json",
+      "note": "54 个侧载应用全部直连上游 GitHub Release、不重打包，每 6 小时自动更新，模拟器与侧载工具齐全。",
+      "category": "精选源",
+      "appCount": 54,
+      "iconURL": "https://github.com/KB01111.png?size=512"
+    }
+  ]
+}

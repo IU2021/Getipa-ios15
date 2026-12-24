@@ -18,6 +18,7 @@
 		2F5FFAD394F2F966E26F3267 /* BackgroundRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CE2ACACC386EDEA7FEEB2A8 /* BackgroundRefresh.swift */; };
 		A1F9308F38A510C8A603C2A5 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4BB17E9581D3F59025FE15D /* KeychainStore.swift */; };
 		5E040984C3D45116A772A6B9 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64CA43C4F43E3BB63CB5E4AA /* AppSettings.swift */; };
+		9E7000050000000000000005 /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E7000060000000000000006 /* L10n.swift */; };
 		FA8A11B577FEC489CE730405 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74AE0562FDFFEF46B4189DD2 /* Components.swift */; };
 		AFF49C14028802F1B94AB5FD /* StoreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22705F45457722721967398 /* StoreView.swift */; };
 		2DB17CA3A086DBE9D9203566 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B19843EB644EF6112FACAD6 /* SearchView.swift */; };
@@ -25,16 +26,39 @@
 		18310CCCAF9BEABA284D8547 /* DownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00B418A4477C3F316498828 /* DownloadsView.swift */; };
 		C209F5B1647F98A5C33673C6 /* UpdatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4FBC27C709781AE6E84E4E8 /* UpdatesView.swift */; };
 		2A59694BD10A313CD62F24A7 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7560AA4A221AE3448A8DCB0 /* SettingsView.swift */; };
+		9E7000010000000000000001 /* Pet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E7000020000000000000002 /* Pet.swift */; };
+		9E7000030000000000000003 /* Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E7000040000000000000004 /* Actions.swift */; };
 		7D5A64F06A28D7733C63850C /* Sources.swift in Sources */ = {isa = PBXBuildFile; fileRef = 206AD7EFEC508C9DE944BAF4 /* Sources.swift */; };
 		9E1A2B3C4D5E6F708192A3B4 /* SourceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1A2B3C4D5E6F708192A3B5 /* SourceViews.swift */; };
 		EC6309610ECB4A2AF7538B45 /* GetipaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 589E31155D333D98543208A1 /* GetipaTests.swift */; };
 		1F01114E876602349BEFD188 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A6E8086D0B376593F85E5469 /* Assets.xcassets */; };
 		91A534E176113370A0333DED /* recommendations.json in Resources */ = {isa = PBXBuildFile; fileRef = CEE2572A9CBB06FAA8EB859F /* recommendations.json */; };
+		5EAA00010000000000000001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EAA00020000000000000001 /* ShareViewController.swift */; };
+		5EAA00010000000000000005 /* ShareBatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EAA00020000000000000005 /* ShareBatch.swift */; };
+		5EAA00010000000000000006 /* ShareBatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EAA00020000000000000005 /* ShareBatch.swift */; };
+		5EAA00010000000000000007 /* ShareImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EAA00020000000000000006 /* ShareImport.swift */; };
+		5EAA00010000000000000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A6E8086D0B376593F85E5469 /* Assets.xcassets */; };
+		5EAA00010000000000000004 /* GetipaShareExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 5EAA00020000000000000004 /* GetipaShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
 		9EE5B946108C5DFD08805F11 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = 3756BCDA1E6A9D6B301DE14A /* Project object */; proxyType = 1; remoteGlobalIDString = B122FE37ECBCDAB0308CACC2; remoteInfo = Getipa; };
+		5EAA00060000000000000002 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = 3756BCDA1E6A9D6B301DE14A /* Project object */; proxyType = 1; remoteGlobalIDString = 5EAA00050000000000000001; remoteInfo = GetipaShareExtension; };
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5EAA00030000000000000004 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5EAA00010000000000000004 /* GetipaShareExtension.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		CA6EC789B351237FE17427B7 /* GetipaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GetipaApp.swift; sourceTree = "<group>"; };
@@ -48,6 +72,7 @@
 		0CE2ACACC386EDEA7FEEB2A8 /* BackgroundRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundRefresh.swift; sourceTree = "<group>"; };
 		D4BB17E9581D3F59025FE15D /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		64CA43C4F43E3BB63CB5E4AA /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		9E7000060000000000000006 /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
 		74AE0562FDFFEF46B4189DD2 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		B22705F45457722721967398 /* StoreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreView.swift; sourceTree = "<group>"; };
 		7B19843EB644EF6112FACAD6 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
@@ -55,6 +80,8 @@
 		B00B418A4477C3F316498828 /* DownloadsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsView.swift; sourceTree = "<group>"; };
 		E4FBC27C709781AE6E84E4E8 /* UpdatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatesView.swift; sourceTree = "<group>"; };
 		F7560AA4A221AE3448A8DCB0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		9E7000020000000000000002 /* Pet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pet.swift; sourceTree = "<group>"; };
+		9E7000040000000000000004 /* Actions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Actions.swift; sourceTree = "<group>"; };
 		206AD7EFEC508C9DE944BAF4 /* Sources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources.swift; sourceTree = "<group>"; };
 		9E1A2B3C4D5E6F708192A3B5 /* SourceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceViews.swift; sourceTree = "<group>"; };
 		589E31155D333D98543208A1 /* GetipaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GetipaTests.swift; sourceTree = "<group>"; };
@@ -63,43 +90,54 @@
 		CEE2572A9CBB06FAA8EB859F /* recommendations.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = recommendations.json; path = ../recommendations.json; sourceTree = "<group>"; };
 		553F7FDE706D3F817A2C6DF7 /* Getipa.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Getipa.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8C86994AA6866ABE2F57B2B3 /* GetipaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GetipaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5EAA00020000000000000001 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		5EAA00020000000000000005 /* ShareBatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareBatch.swift; sourceTree = "<group>"; };
+		5EAA00020000000000000006 /* ShareImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareImport.swift; sourceTree = "<group>"; };
+		5EAA00020000000000000007 /* Getipa.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Getipa.entitlements; sourceTree = "<group>"; };
+		5EAA00020000000000000008 /* GetipaShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GetipaShareExtension.entitlements; sourceTree = "<group>"; };
+		5EAA00020000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5EAA00020000000000000004 /* GetipaShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = GetipaShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		ECF23001218CCCF3B852E71A /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		8C91F9B5A3168B45DD0D8C87 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		5EAA00030000000000000002 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		2D4F5FDC64B46E8E77131BB0 = {isa = PBXGroup; children = (57499681282975CFEC46FE67, 7310354EBEB2E681C9FE4EAA, 202EB9E031A92F51AE1B0479); sourceTree = "<group>"; };
-		57499681282975CFEC46FE67 /* Getipa */ = {isa = PBXGroup; children = (CA6EC789B351237FE17427B7, 269450E4ADCB235493CFB2D7, EF69655C7A1F8BCC974203DA, 06D06261ECEFD4E05E83E528, 9258AE985D8FEBF6C39F905A, 55202D47A2664312049AB1C9, 542E9257E1289BF711AF7B41, 9281518CA4A8178D372D780A, 0CE2ACACC386EDEA7FEEB2A8, D4BB17E9581D3F59025FE15D, 64CA43C4F43E3BB63CB5E4AA, 74AE0562FDFFEF46B4189DD2, B22705F45457722721967398, 7B19843EB644EF6112FACAD6, 2EB95E8D472184530503F5C2, B00B418A4477C3F316498828, E4FBC27C709781AE6E84E4E8, F7560AA4A221AE3448A8DCB0, 206AD7EFEC508C9DE944BAF4, 9E1A2B3C4D5E6F708192A3B5, 7C87BB61C73C33971BA8DD41, A6E8086D0B376593F85E5469, CEE2572A9CBB06FAA8EB859F); path = Getipa; sourceTree = "<group>"; };
+		2D4F5FDC64B46E8E77131BB0 = {isa = PBXGroup; children = (57499681282975CFEC46FE67, 7310354EBEB2E681C9FE4EAA, 5EAA00040000000000000001 /* GetipaShareExtension */, 202EB9E031A92F51AE1B0479); sourceTree = "<group>"; };
+		57499681282975CFEC46FE67 /* Getipa */ = {isa = PBXGroup; children = (CA6EC789B351237FE17427B7, 269450E4ADCB235493CFB2D7, EF69655C7A1F8BCC974203DA, 06D06261ECEFD4E05E83E528, 9258AE985D8FEBF6C39F905A, 55202D47A2664312049AB1C9, 542E9257E1289BF711AF7B41, 9281518CA4A8178D372D780A, 0CE2ACACC386EDEA7FEEB2A8, D4BB17E9581D3F59025FE15D, 64CA43C4F43E3BB63CB5E4AA, 9E7000060000000000000006, 74AE0562FDFFEF46B4189DD2, B22705F45457722721967398, 7B19843EB644EF6112FACAD6, 2EB95E8D472184530503F5C2, B00B418A4477C3F316498828, E4FBC27C709781AE6E84E4E8, F7560AA4A221AE3448A8DCB0, 9E7000020000000000000002, 9E7000040000000000000004, 206AD7EFEC508C9DE944BAF4, 9E1A2B3C4D5E6F708192A3B5, 5EAA00020000000000000005, 5EAA00020000000000000006, 5EAA00020000000000000007, 7C87BB61C73C33971BA8DD41, A6E8086D0B376593F85E5469, CEE2572A9CBB06FAA8EB859F); path = Getipa; sourceTree = "<group>"; };
 		7310354EBEB2E681C9FE4EAA /* GetipaTests */ = {isa = PBXGroup; children = (589E31155D333D98543208A1); path = GetipaTests; sourceTree = "<group>"; };
-		202EB9E031A92F51AE1B0479 /* Products */ = {isa = PBXGroup; children = (553F7FDE706D3F817A2C6DF7, 8C86994AA6866ABE2F57B2B3); name = Products; sourceTree = "<group>"; };
+		5EAA00040000000000000001 /* GetipaShareExtension */ = {isa = PBXGroup; children = (5EAA00020000000000000001 /* ShareViewController.swift */, 5EAA00020000000000000003 /* Info.plist */, 5EAA00020000000000000008 /* GetipaShareExtension.entitlements */); path = GetipaShareExtension; sourceTree = "<group>"; };
+		202EB9E031A92F51AE1B0479 /* Products */ = {isa = PBXGroup; children = (553F7FDE706D3F817A2C6DF7, 8C86994AA6866ABE2F57B2B3, 5EAA00020000000000000004 /* GetipaShareExtension.appex */); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		B122FE37ECBCDAB0308CACC2 /* Getipa */ = {isa = PBXNativeTarget; buildConfigurationList = 9BBF1B1BE950424D787C4C41 /* Build configuration list for PBXNativeTarget "Getipa" */; buildPhases = (780C432936EFB18BFB4DB231 /* Sources */, ECF23001218CCCF3B852E71A /* Frameworks */, 1E40D31A9BEA766A2B08ACFD /* Resources */); buildRules = (); dependencies = (); name = Getipa; productName = Getipa; productReference = 553F7FDE706D3F817A2C6DF7 /* Getipa.app */; productType = "com.apple.product-type.application"; };
+		B122FE37ECBCDAB0308CACC2 /* Getipa */ = {isa = PBXNativeTarget; buildConfigurationList = 9BBF1B1BE950424D787C4C41 /* Build configuration list for PBXNativeTarget "Getipa" */; buildPhases = (780C432936EFB18BFB4DB231 /* Sources */, ECF23001218CCCF3B852E71A /* Frameworks */, 1E40D31A9BEA766A2B08ACFD /* Resources */, 5EAA00030000000000000004 /* Embed App Extensions */); buildRules = (); dependencies = (5EAA00060000000000000001 /* PBXTargetDependency */); name = Getipa; productName = Getipa; productReference = 553F7FDE706D3F817A2C6DF7 /* Getipa.app */; productType = "com.apple.product-type.application"; };
 		93B5D2B562020DDA61ABDD6B /* GetipaTests */ = {isa = PBXNativeTarget; buildConfigurationList = CF58A09CCB1973B3629702BC /* Build configuration list for PBXNativeTarget "GetipaTests" */; buildPhases = (9211A16D97DC1AC5F55DF173 /* Sources */, 8C91F9B5A3168B45DD0D8C87 /* Frameworks */, 5CDE2ACFFB9579BA9A85B3DD /* Resources */); buildRules = (); dependencies = (6930A21528E8C5E8960D880F /* PBXTargetDependency */); name = GetipaTests; productName = GetipaTests; productReference = 8C86994AA6866ABE2F57B2B3 /* GetipaTests.xctest */; productType = "com.apple.product-type.bundle.unit-test"; };
+		5EAA00050000000000000001 /* GetipaShareExtension */ = {isa = PBXNativeTarget; buildConfigurationList = 5EAA00070000000000000003 /* Build configuration list for PBXNativeTarget "GetipaShareExtension" */; buildPhases = (5EAA00030000000000000001 /* Sources */, 5EAA00030000000000000002 /* Frameworks */, 5EAA00030000000000000003 /* Resources */); buildRules = (); dependencies = (); name = GetipaShareExtension; productName = GetipaShareExtension; productReference = 5EAA00020000000000000004 /* GetipaShareExtension.appex */; productType = "com.apple.product-type.app-extension"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		3756BCDA1E6A9D6B301DE14A /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1500; LastUpgradeCheck = 1500; TargetAttributes = {B122FE37ECBCDAB0308CACC2 = {CreatedOnToolsVersion = 15.0; }; 93B5D2B562020DDA61ABDD6B = {CreatedOnToolsVersion = 15.0; }; }; }; buildConfigurationList = 7452F624E645DA942C34783C /* Build configuration list for PBXProject "Getipa" */; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = 2D4F5FDC64B46E8E77131BB0; productRefGroup = 202EB9E031A92F51AE1B0479; projectDirPath = ""; projectRoot = ""; targets = (B122FE37ECBCDAB0308CACC2 /* Getipa */, 93B5D2B562020DDA61ABDD6B /* GetipaTests */); };
+		3756BCDA1E6A9D6B301DE14A /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1500; LastUpgradeCheck = 1500; TargetAttributes = {B122FE37ECBCDAB0308CACC2 = {CreatedOnToolsVersion = 15.0; }; 93B5D2B562020DDA61ABDD6B = {CreatedOnToolsVersion = 15.0; }; 5EAA00050000000000000001 = {CreatedOnToolsVersion = 15.0; }; }; }; buildConfigurationList = 7452F624E645DA942C34783C /* Build configuration list for PBXProject "Getipa" */; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = 2D4F5FDC64B46E8E77131BB0; productRefGroup = 202EB9E031A92F51AE1B0479; projectDirPath = ""; projectRoot = ""; targets = (B122FE37ECBCDAB0308CACC2 /* Getipa */, 93B5D2B562020DDA61ABDD6B /* GetipaTests */, 5EAA00050000000000000001 /* GetipaShareExtension */); };
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		1E40D31A9BEA766A2B08ACFD /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (1F01114E876602349BEFD188 /* Assets.xcassets in Resources */, 91A534E176113370A0333DED /* recommendations.json in Resources */); runOnlyForDeploymentPostprocessing = 0; };
 		5CDE2ACFFB9579BA9A85B3DD /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		5EAA00030000000000000003 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (5EAA00010000000000000003 /* Assets.xcassets in Resources */); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
-
-
 /* Begin PBXSourcesBuildPhase section */
-		780C432936EFB18BFB4DB231 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (3CE37A53F78636D62322E560 /* GetipaApp.swift in Sources */, 55A1277CF319114A8411EDBC /* ContentView.swift in Sources */, C8BB9A541F84C0D86FD1D328 /* Models.swift in Sources */, 4B5809EE266BD81DD7DA4EB2 /* GitHubAPI.swift in Sources */, F4130BC5D432A07E65F9293F /* StoreViewModel.swift in Sources */, C1747488CBCF8075A9DE4DA3 /* LibraryStore.swift in Sources */, 9515D18EF4C309CC420E76B8 /* DownloadManager.swift in Sources */, 96B27D7B071BEE0A013B1E66 /* LCSign.swift in Sources */, 2F5FFAD394F2F966E26F3267 /* BackgroundRefresh.swift in Sources */, A1F9308F38A510C8A603C2A5 /* KeychainStore.swift in Sources */, 5E040984C3D45116A772A6B9 /* AppSettings.swift in Sources */, FA8A11B577FEC489CE730405 /* Components.swift in Sources */, AFF49C14028802F1B94AB5FD /* StoreView.swift in Sources */, 2DB17CA3A086DBE9D9203566 /* SearchView.swift in Sources */, 129C8F0A919DB6F12BB5E9E3 /* DetailView.swift in Sources */, 18310CCCAF9BEABA284D8547 /* DownloadsView.swift in Sources */, C209F5B1647F98A5C33673C6 /* UpdatesView.swift in Sources */, 2A59694BD10A313CD62F24A7 /* SettingsView.swift in Sources */, 7D5A64F06A28D7733C63850C /* Sources.swift in Sources */, 9E1A2B3C4D5E6F708192A3B4 /* SourceViews.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
+		780C432936EFB18BFB4DB231 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (3CE37A53F78636D62322E560 /* GetipaApp.swift in Sources */, 55A1277CF319114A8411EDBC /* ContentView.swift in Sources */, C8BB9A541F84C0D86FD1D328 /* Models.swift in Sources */, 4B5809EE266BD81DD7DA4EB2 /* GitHubAPI.swift in Sources */, F4130BC5D432A07E65F9293F /* StoreViewModel.swift in Sources */, C1747488CBCF8075A9DE4DA3 /* LibraryStore.swift in Sources */, 9515D18EF4C309CC420E76B8 /* DownloadManager.swift in Sources */, 96B27D7B071BEE0A013B1E66 /* LCSign.swift in Sources */, 2F5FFAD394F2F966E26F3267 /* BackgroundRefresh.swift in Sources */, A1F9308F38A510C8A603C2A5 /* KeychainStore.swift in Sources */, 5E040984C3D45116A772A6B9 /* AppSettings.swift in Sources */, 9E7000050000000000000005 /* L10n.swift in Sources */, FA8A11B577FEC489CE730405 /* Components.swift in Sources */, AFF49C14028802F1B94AB5FD /* StoreView.swift in Sources */, 2DB17CA3A086DBE9D9203566 /* SearchView.swift in Sources */, 129C8F0A919DB6F12BB5E9E3 /* DetailView.swift in Sources */, 18310CCCAF9BEABA284D8547 /* DownloadsView.swift in Sources */, C209F5B1647F98A5C33673C6 /* UpdatesView.swift in Sources */, 2A59694BD10A313CD62F24A7 /* SettingsView.swift in Sources */, 9E7000010000000000000001 /* Pet.swift in Sources */, 9E7000030000000000000003 /* Actions.swift in Sources */, 7D5A64F06A28D7733C63850C /* Sources.swift in Sources */, 9E1A2B3C4D5E6F708192A3B4 /* SourceViews.swift in Sources */, 5EAA00010000000000000005 /* ShareBatch.swift in Sources */, 5EAA00010000000000000007 /* ShareImport.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
 		9211A16D97DC1AC5F55DF173 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (EC6309610ECB4A2AF7538B45 /* GetipaTests.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
+		5EAA00030000000000000001 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (5EAA00010000000000000001 /* ShareViewController.swift in Sources */, 5EAA00010000000000000006 /* ShareBatch.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
 		6930A21528E8C5E8960D880F /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = B122FE37ECBCDAB0308CACC2 /* Getipa */; targetProxy = 9EE5B946108C5DFD08805F11 /* PBXContainerItemProxy */; };
+		5EAA00060000000000000001 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = 5EAA00050000000000000001 /* GetipaShareExtension */; targetProxy = 5EAA00060000000000000002 /* PBXContainerItemProxy */; };
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -136,65 +174,103 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 39;
 				ENABLE_TESTABILITY = YES;
 				GENERATE_INFOPLIST_FILE = NO;
+				CODE_SIGN_ENTITLEMENTS = "Getipa/Getipa.entitlements";
 				INFOPLIST_FILE = "Getipa/Info.plist";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.5.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sngx.getipa;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			}; name = Debug; };
 		6ADA353A63047FF7F265D180 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 39;
 				ENABLE_TESTABILITY = NO;
 				GENERATE_INFOPLIST_FILE = NO;
+				CODE_SIGN_ENTITLEMENTS = "Getipa/Getipa.entitlements";
 				INFOPLIST_FILE = "Getipa/Info.plist";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.5.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sngx.getipa;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMBED_LIBRARIES_WITH_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			}; name = Release; };
 		7DC070158E17A1950555D0DC /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 39;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.5.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sngx.getipa.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Getipa.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Getipa";
 			}; name = Debug; };
 		CE9CFD4F7931E45D611C083D /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 39;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.5.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sngx.getipa.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Getipa.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Getipa";
+			}; name = Release; };
+		5EAA00070000000000000001 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 39;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				CODE_SIGN_ENTITLEMENTS = "GetipaShareExtension/GetipaShareExtension.entitlements";
+				INFOPLIST_FILE = "GetipaShareExtension/Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.5.7;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sngx.getipa.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			}; name = Debug; };
+		5EAA00070000000000000002 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 39;
+				ENABLE_TESTABILITY = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				CODE_SIGN_ENTITLEMENTS = "GetipaShareExtension/GetipaShareExtension.entitlements";
+				INFOPLIST_FILE = "GetipaShareExtension/Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.5.7;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sngx.getipa.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			}; name = Release; };
 /* End XCBuildConfiguration section */
 
@@ -202,6 +278,7 @@
 		7452F624E645DA942C34783C /* Build configuration list for PBXProject "Getipa" */ = {isa = XCConfigurationList; buildConfigurations = (380FF47A7A3BD086B2C40FF3 /* Debug */, D9AB4D22FDCC78EDAEA606BD /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		9BBF1B1BE950424D787C4C41 /* Build configuration list for PBXNativeTarget "Getipa" */ = {isa = XCConfigurationList; buildConfigurations = (D31CFFEB42E931C4EB5AD4E6 /* Debug */, 6ADA353A63047FF7F265D180 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		CF58A09CCB1973B3629702BC /* Build configuration list for PBXNativeTarget "GetipaTests" */ = {isa = XCConfigurationList; buildConfigurations = (7DC070158E17A1950555D0DC /* Debug */, CE9CFD4F7931E45D611C083D /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		5EAA00070000000000000003 /* Build configuration list for PBXNativeTarget "GetipaShareExtension" */ = {isa = XCConfigurationList; buildConfigurations = (5EAA00070000000000000001 /* Debug */, 5EAA00070000000000000002 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};
 	rootObject = 3756BCDA1E6A9D6B301DE14A /* Project object */;

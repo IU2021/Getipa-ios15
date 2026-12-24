@@ -82,6 +82,114 @@ struct GHRelease: Codable, Hashable, Identifiable {
     }
 }
 
+// MARK: - 发布通道（v1.3.1）
+
+/// 每个监控项目独立的发布通道，决定更新检查认哪些 Release：
+/// - stable：只认正式版，排除 prerelease 及 tag/标题含
+///   alpha/beta/rc/nightly 的版本；
+/// - beta：含 alpha/beta/rc 预发布，排除 nightly；
+/// - nightly：全含（含每夜构建）。
+/// 三个通道都排除 tag/标题含「do not use」的版本（作者明确弃用的包，
+/// 常见于占位/误发 Release）和草稿。
+enum ReleaseChannel: String, Codable, CaseIterable, Identifiable, Hashable {
+    case stable
+    case beta
+    case nightly
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .stable: return "稳定版"
+        case .beta: return "Beta 测试版"
+        case .nightly: return "Nightly 每夜版"
+        }
+    }
+
+    var shortName: String {
+        switch self {
+        case .stable: return "稳定"
+        case .beta: return "Beta"
+        case .nightly: return "Nightly"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .stable: return "checkmark.seal"
+        case .beta: return "flask"
+        case .nightly: return "moon.stars"
+        }
+    }
+
+    /// 该通道是否接受这个 Release（草稿一律不接受）。
+    func accepts(_ release: GHRelease) -> Bool {
+        accepts(tag: release.tagName, title: release.name,
+                prerelease: release.prerelease, draft: release.draft)
+    }
+
+    /// Atom 兜底没有 prerelease 标记，只能按 tag/标题关键词过滤，
+    /// prerelease 传 nil 表示未知：stable 通道此时只靠关键词排除，
+    /// 无关键词的预发布可能漏过（限流期间的已知取舍，恢复后 API 复核）。
+    func accepts(tag: String, title: String?, prerelease: Bool?, draft: Bool) -> Bool {
+        if draft { return false }
+        let text = "\(tag) \(title ?? "")".lowercased()
+        if Self.containsDoNotUse(text) { return false }
+        let isNightly = Self.containsKeyword("nightly", in: text)
+        switch self {
+        case .nightly:
+            return true
+        case .beta:
+            return !isNightly
+        case .stable:
+            if prerelease == true { return false }
+            if isNightly { return false }
+            return !Self.containsKeyword("alpha", in: text)
+                && !Self.containsKeyword("beta", in: text)
+                && !Self.containsKeyword("rc", in: text)
+                && !Self.containsReleaseCandidate(text)
+        }
+    }
+
+    /// 是否带预发布关键词（Atom 兜底推断 prerelease 标记用）。
+    static func looksPrerelease(tag: String, title: String?) -> Bool {
+        let text = "\(tag) \(title ?? "")".lowercased()
+        return containsKeyword("alpha", in: text)
+            || containsKeyword("beta", in: text)
+            || containsKeyword("rc", in: text)
+            || containsKeyword("nightly", in: text)
+            || containsReleaseCandidate(text)
+    }
+
+    /// 关键词边界匹配：前后不能是英文字母，允许数字/符号/中文相邻，
+    /// 这样 v1.0rc1、beta版 能命中，source、betamax 不误命中。
+    private static func containsKeyword(_ keyword: String, in text: String) -> Bool {
+        let pattern = "(?<![a-z])\(keyword)(?![a-z])"
+        guard let regex = try? NSRegularExpression(pattern: pattern) else {
+            return text.contains(keyword)
+        }
+        return regex.firstMatch(
+            in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+
+    private static func containsDoNotUse(_ text: String) -> Bool {
+        // do not use / do-not-use / do_not_use / donotuse 都算。
+        guard let regex = try? NSRegularExpression(
+            pattern: "do[\\s\\-_]*not[\\s\\-_]*use") else {
+            return text.contains("do not use")
+        }
+        return regex.firstMatch(
+            in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+
+    private static func containsReleaseCandidate(_ text: String) -> Bool {
+        guard let regex = try? NSRegularExpression(
+            pattern: "release[\\s\\-_]+candidate") else { return false }
+        return regex.firstMatch(
+            in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+}
+
 struct GHSearchResponse: Codable {
     let totalCount: Int
     let items: [GHRepository]
@@ -103,13 +211,76 @@ struct StoreItem: Codable, Hashable, Identifiable {
     let repo: GHRepository
     let release: GHRelease
     /// 仅推荐链路有值：少年歌行pro 的推荐语。
-    var recommendationNote: String?
-    var recommendationCategory: String?
+    /// 可选字段全部显式给 nil 默认值：成员初始化器因此可省略这些参数，
+    /// GitHubAPI/DetailView/SourceViews 等旧调用点 StoreItem(repo:release:)
+    /// 不受 v1.3.2 新增字段影响。
+    var recommendationNote: String? = nil
+    var recommendationCategory: String? = nil
+    /// 应用 bundleId（v1.3.2 新增）：AltGallery / 自定义软件源条目有值，
+    /// GitHub 搜索验证条目无从得知为 nil。热门池靠它跨来源去重
+    /// （同一应用不同仓库/不同源只留一条，GitHub 条目优先）。
+    var bundleIdentifier: String? = nil
+    /// 自定义软件源来源（v1.3.2 新增，全部可选）：热门池自动纳入
+    /// 用户已启用源的应用时填写，GitHub / AltGallery / 推荐条目为 nil。
+    /// originSourceURL 是源条目的可识别标记：热门加载/刷新时按已启用源
+    /// 重算源条目集合，加源扩池、删源/停用同步移除、源刷新同步更新，
+    /// 都靠它把源条目与 GitHub 条目区分开。originAppKey 为源内稳定键
+    /// （SourceApp.key），详情页据此回查 SourceStore 的最新数据。
+    var originSourceName: String? = nil
+    var originSourceURL: String? = nil
+    var originAppKey: String? = nil
+    /// 是否合成条目（v1.3.2 新增）：源应用下载链接不是 GitHub Release
+    /// 直链时，repo 是合成的展示模型（owner 固定 "source"、name 为
+    /// 应用名、fullName 为 bundleId 等展示串），不存在真实仓库。
+    /// true 时详情必须走 SourceAppDetailView（源版本列表/下载/收藏
+    /// 监控都按源走），不能走 GitHub 详情页（历史版本/收藏会打假仓库）；
+    /// false/nil 表示 repo 是真实 GitHub 仓库（源条目解析出真实
+    /// owner/repo 时也为 false，详情走 GitHub 页）。
+    var originIsSynthetic: Bool? = nil
 
-    var id: String { repo.fullName.lowercased() }
+    /// 合成源条目的 id 用 SourceTrackedID 的稳定哈希（与软件源监控
+    /// 条目同一身份规则），因为其 repo.fullName 只是展示串、可能重名；
+    /// 其余条目（GitHub / AltGallery / GitHub 型源条目）仍用仓库全名，
+    /// 保证同一仓库跨来源同 id、天然去重且 GitHub 条目可顶替源条目。
+    var id: String {
+        if originIsSynthetic == true,
+           let originSourceURL, let originAppKey {
+            return SourceTrackedID.itemID(sourceURL: originSourceURL,
+                                          appKey: originAppKey)
+        }
+        return repo.fullName.lowercased()
+    }
     var ipaAssets: [GHAsset] { release.ipaAssets }
     var primaryAsset: GHAsset? { ipaAssets.first }
     var isRecommended: Bool { recommendationNote != nil }
+    /// 是否来自用户已启用的自定义软件源（热门卡片标注来源源名用）。
+    var isFromCustomSource: Bool { originSourceURL != nil }
+    /// 是否合成源条目：详情走源应用页而非 GitHub 仓库页。
+    var needsSourceDetail: Bool { originIsSynthetic == true }
+}
+
+extension StoreItem {
+    enum CodingKeys: String, CodingKey {
+        case repo, release, recommendationNote, recommendationCategory
+        case bundleIdentifier, originSourceName, originSourceURL
+        case originAppKey, originIsSynthetic
+    }
+
+    /// 兼容旧版热门池缓存 / 搜索历史 / 备份：v1.3.2 新字段缺失时
+    /// 全部为 nil（旧条目按 GitHub 条目处理），不让整表解码失败。
+    /// 编码走合成实现 + 上面的 CodingKeys，新字段会一并写出。
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        repo = try c.decode(GHRepository.self, forKey: .repo)
+        release = try c.decode(GHRelease.self, forKey: .release)
+        recommendationNote = try c.decodeIfPresent(String.self, forKey: .recommendationNote)
+        recommendationCategory = try c.decodeIfPresent(String.self, forKey: .recommendationCategory)
+        bundleIdentifier = try c.decodeIfPresent(String.self, forKey: .bundleIdentifier)
+        originSourceName = try c.decodeIfPresent(String.self, forKey: .originSourceName)
+        originSourceURL = try c.decodeIfPresent(String.self, forKey: .originSourceURL)
+        originAppKey = try c.decodeIfPresent(String.self, forKey: .originAppKey)
+        originIsSynthetic = try c.decodeIfPresent(Bool.self, forKey: .originIsSynthetic)
+    }
 }
 
 // MARK: - 推荐列表
@@ -153,7 +324,17 @@ enum RecommendationsParser {
 // MARK: - 本地记录
 
 struct DownloadedItem: Codable, Hashable, Identifiable {
-    var id: String { "\(owner)/\(repo)/\(tag)/\(assetName)".lowercased() }
+    /// 外部导入标记（v1.5.4 分享/文档导入）；旧数据无此字段解码为 nil。
+    static let externalImportOrigin = "externalImport"
+    var id: String {
+        // 外部导入无 owner/tag：以文件哈希作唯一 ID，同名不同文件不互相覆盖，
+        // 同哈希在导入时已提示已存在跳过。
+        if originKind == Self.externalImportOrigin, let sha256, !sha256.isEmpty {
+            return "external/\(sha256.prefix(16))"
+        }
+        return "\(owner)/\(repo)/\(tag)/\(assetName)".lowercased()
+    }
+    var isExternalImport: Bool { originKind == Self.externalImportOrigin }
     let owner: String
     let repo: String
     let repoFullName: String
@@ -167,6 +348,10 @@ struct DownloadedItem: Codable, Hashable, Identifiable {
     let downloadURL: String
     let downloadedAt: Date
     let avatarURL: String?
+    /// 来源标记（v1.5.4 新增，可选）：externalImport=分享/文档外部导入，
+    /// 其余（含旧数据 nil）为正常下载。合成 Codable 对可选字段缺失解码 nil，
+    /// 降级回旧版时未知字段被忽略，数据兼容双向安全。
+    var originKind: String? = nil
 }
 
 /// 被监控更新的项目（已下载或收藏/关注）。
@@ -188,6 +373,11 @@ struct TrackedItem: Codable, Hashable, Identifiable {
     var latestAssetSize: Int64?
     var latestDigest: String?
     var latestPublishedAt: Date?
+    /// latestAsset* 是否已过期（v1.3.1）：限流时 Atom 兜底只拿到新 tag、
+    /// 拿不到资产直链，旧资产信息保留展示但标记过期，界面禁用一键转入，
+    /// 避免拿旧包冒充新版；API 恢复后下一次检查自动清除。
+    /// 旧持久化数据没有此字段，解码时默认 false。
+    var latestAssetIsStale: Bool = false
     var lastCheckedAt: Date?
     /// 暂停监控：留在列表里但不检查更新、不发通知，可一键恢复。
     /// 旧持久化数据没有此字段，解码时默认 false（见下方自定义 init）。
@@ -197,6 +387,12 @@ struct TrackedItem: Codable, Hashable, Identifiable {
     /// 可一键恢复；未收藏时取消监控直接移除条目。
     /// 旧持久化数据没有此字段，解码时默认 true（见下方自定义 init）。
     var isMonitoring: Bool = true
+    /// 发布通道（v1.3.1）：stable/beta/nightly，决定更新检查认哪些 Release。
+    /// 旧持久化数据/旧备份没有此字段，解码时默认 stable；
+    /// 全局 includePrerelease 旧设置开启的用户，存量条目在 LibraryStore
+    /// 首次启动时一次性迁移为 beta，新建条目按 AppSettings.defaultChannel。
+    /// 软件源条目不走 GitHub 通道，此字段恒为 stable、无实际作用。
+    var channel: ReleaseChannel = .stable
     /// 软件源条目字段（v1.1.0 新增，全部可选，旧 tracked.json 缺失时为 nil）：
     /// sourceKind 为 SourceKind 原始值（json/web/direct），sourceURL 为源地址，
     /// sourceAppKey 为源内稳定键，sourceDownloadURL 为已知版本下载链接，
@@ -247,7 +443,7 @@ extension TrackedItem {
         case owner, repo, repoFullName, avatarURL, isFavorite, knownTag
         case knownAssetName, knownDigest, latestTag, latestAssetName
         case latestAssetURL, latestAssetSize, latestDigest, latestPublishedAt
-        case lastCheckedAt, isPaused, isMonitoring
+        case latestAssetIsStale, lastCheckedAt, isPaused, isMonitoring, channel
         case sourceKind, sourceURL, sourceAppKey, bundleIdentifier
         case sourceDownloadURL, knownFingerprint, latestFingerprint
     }
@@ -271,9 +467,13 @@ extension TrackedItem {
         latestAssetSize = try c.decodeIfPresent(Int64.self, forKey: .latestAssetSize)
         latestDigest = try c.decodeIfPresent(String.self, forKey: .latestDigest)
         latestPublishedAt = try c.decodeIfPresent(Date.self, forKey: .latestPublishedAt)
+        latestAssetIsStale = try c.decodeIfPresent(Bool.self, forKey: .latestAssetIsStale) ?? false
         lastCheckedAt = try c.decodeIfPresent(Date.self, forKey: .lastCheckedAt)
         isPaused = try c.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false
         isMonitoring = try c.decodeIfPresent(Bool.self, forKey: .isMonitoring) ?? true
+        // v1.3.1 发布通道：旧数据缺失/未知值时默认 stable，不让整表解码失败。
+        let decodedChannel = try? c.decodeIfPresent(ReleaseChannel.self, forKey: .channel)
+        channel = decodedChannel.flatMap { $0 } ?? .stable
         // v1.1.0 软件源字段：旧数据缺失时全部为 nil（GitHub 条目）。
         sourceKind = try c.decodeIfPresent(String.self, forKey: .sourceKind)
         sourceURL = try c.decodeIfPresent(String.self, forKey: .sourceURL)
@@ -570,6 +770,24 @@ enum Format {
             return String(format: "%.1fk", Double(count) / 1_000)
         }
         return "\(count)"
+    }
+
+    /// 相对更新日期（v1.3.0）：今天 / 昨天 / N 天前（30 天内），
+    /// 更早显示 yyyy-MM-dd；无日期返回 nil，界面不显示。
+    static func relativeDate(_ date: Date?, now: Date = Date()) -> String? {
+        guard let date else { return nil }
+        let calendar = Calendar.current
+        let days = calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: date),
+            to: calendar.startOfDay(for: now)).day ?? 0
+        switch days {
+        case ..<0: return Self.date(date)
+        case 0: return "今天"
+        case 1: return "昨天"
+        case 2...30: return "\(days) 天前"
+        default: return Self.date(date)
+        }
     }
 
     static func date(_ date: Date?) -> String {
