@@ -207,14 +207,16 @@ struct SourcesView: View {
         .toolbar {
             // 精选源页不显示添加按钮，只能从给定源点添加；
             // 自定义源页保留右上角 + 添加入口。
-            if segment == .custom {
-                ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if segment == .custom {
                     Button {
                         showingAddSheet = true
                     } label: {
                         Image(systemName: "plus")
                     }
                     .accessibilityLabel("添加软件源")
+                } else {
+                    EmptyView()
                 }
             }
         }

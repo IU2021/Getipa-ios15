@@ -868,30 +868,26 @@ struct ShareBatchView: View {
             .navigationTitle("分享处理")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if model.phase == .preparing {
-                    ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .cancellationAction) {
+                    if model.phase == .preparing || model.phase == .ready {
                         Button("稍后") {
                             ShareImportManager.shared.dismissCurrent(snooze: true)
                             dismiss()
                         }
+                    } else {
+                        EmptyView()
                     }
                 }
-                if model.phase == .ready {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("稍后") {
-                            ShareImportManager.shared.dismissCurrent(snooze: true)
-                            dismiss()
-                        }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        if !model.isSingleRepo {
+                ToolbarItem(placement: .confirmationAction) {
+                    if model.phase == .ready && !model.isSingleRepo {
                         Button(model.selectedCount == model.selectableCount
                                ? "取消全选" : "全选") {
                             model.setAllSelected(
                                 model.selectedCount != model.selectableCount)
                         }
                         .disabled(model.selectableCount == 0)
-                        }
+                    } else {
+                        EmptyView()
                     }
                 }
             }
