@@ -680,3 +680,6 @@ Getipa 的桌宠形象与机制参考、引用了以下开源项目，在此致�
 本项目遵循 **Apache License 2.0** 开源协议（与 Komi Store 相同），全文见 [LICENSE](LICENSE)。
 
 开发者：**公众号少年歌行pro**
+
+<!-- iOS 15 port of v1.5.7 -->
+<!-- retry build 2026-12-24 -->
