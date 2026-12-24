@@ -392,7 +392,7 @@ struct ShortcutCenterView: View {
                                     .font(.title3)
                                     .foregroundStyle(.white)
                                     .frame(width: 36, height: 36)
-                                    .background(card.cardColor.gradient,
+                                    .background(LinearGradient(colors: [card.cardColor, card.cardColor.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing),
                                                 in: RoundedRectangle(cornerRadius: 9))
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 6) {
