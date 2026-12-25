@@ -4,4 +4,5 @@ Payload/
 *.ipa
 xcuserdata/
 *.xcuserstate
-# retrigger 2026-12-25
+
+# retrigger iOS15 build v1.5.9
