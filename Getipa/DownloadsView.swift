@@ -561,8 +561,6 @@ struct DownloadsView: View {
         // 避免与选择手势冲突）；与整行跳转、左滑删除共存。
         .contextMenu {
             copyMenu(item)
-        } preview: {
-            copyPreview(item)
         }
         .task(id: "\(item.id)|\(item.size)") {
             ipaInfoStore.loadIfNeeded(item: item, fileURL: library.fileURL(for: item))
