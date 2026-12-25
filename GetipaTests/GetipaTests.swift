@@ -371,4 +371,337 @@ final class GetipaTests: XCTestCase {
         XCTAssertTrue(model.resultDestinations.isEmpty)
         XCTAssertEqual(model.failureCount, 0)
     }
+
+    // MARK: - 备份 v3 / 全覆盖导入 / AltStore 源导出（v1.5.8）
+
+    private func tracked(owner: String = "owner", repo: String,
+                         knownTag: String = "v1.0.0",
+                         latestTag: String? = nil,
+                         latestAssetURL: String? = nil,
+                         latestAssetIsStale: Bool = false,
+                         isPaused: Bool = false,
+                         isMonitoring: Bool = true,
+                         sourceURL: String? = nil,
+                         sourceAppKey: String? = nil,
+                         bundleIdentifier: String? = nil,
+                         sourceDownloadURL: String? = nil) -> TrackedItem {
+        TrackedItem(owner: owner, repo: repo,
+                    repoFullName: "\(owner)/\(repo)", avatarURL: nil,
+                    isFavorite: true, knownTag: knownTag,
+                    latestTag: latestTag, latestAssetURL: latestAssetURL,
+                    latestAssetIsStale: latestAssetIsStale,
+                    isPaused: isPaused, isMonitoring: isMonitoring,
+                    sourceURL: sourceURL, sourceAppKey: sourceAppKey,
+                    bundleIdentifier: bundleIdentifier,
+                    sourceDownloadURL: sourceDownloadURL)
+    }
+
+    private func storeItem(fullName: String) -> StoreItem {
+        let parts = fullName.split(separator: "/").map(String.init)
+        return StoreItem(
+            repo: GHRepository(
+                id: 1, name: parts[1], fullName: fullName,
+                owner: GHOwner(login: parts[0], avatarURL: nil),
+                description: nil, stargazersCount: 0, language: nil,
+                htmlURL: "https://github.com/\(fullName)",
+                updatedAt: nil, topics: nil),
+            release: GHRelease(
+                id: 1, tagName: "v1", name: nil, body: nil, draft: false,
+                prerelease: false, publishedAt: nil,
+                htmlURL: "https://github.com/\(fullName)/releases",
+                assets: []))
+    }
+
+    @MainActor
+    func testBackupV3RoundTripAndParse() throws {
+        var settings = GetipaBackup.Settings()
+        settings.mirrorPrefix = "https://m.example.com/"
+        settings.displayMirrorEnabled = false
+        settings.notifyUpdateEnabled = false
+        settings.notifyShortcutCardEnabled = true
+        settings.notifyNoUpdateEnabled = false
+        settings.appLanguage = "en"
+        let backup = GetipaBackup(
+            version: GetipaBackup.currentVersion,
+            exportedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            appVersion: "1.5.8",
+            trackedItems: [tracked(
+                repo: "app", latestAssetURL: "https://example.com/app.ipa")],
+            softwareSources: [],
+            blockedRepos: ["a/b": "a/b"],
+            searchHistory: [],
+            settings: settings)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(backup)
+        XCTAssertFalse(String(data: data, encoding: .utf8)!
+            .lowercased().contains("token"))
+        let parsed = try BackupManager.parse(data: data)
+        XCTAssertEqual(parsed.version, 3)
+        XCTAssertEqual(parsed.trackedItems.count, 1)
+        XCTAssertEqual(parsed.settings.displayMirrorEnabled, false)
+        XCTAssertEqual(parsed.settings.notifyUpdateEnabled, false)
+        XCTAssertEqual(parsed.settings.notifyShortcutCardEnabled, true)
+        XCTAssertEqual(parsed.settings.notifyNoUpdateEnabled, false)
+        XCTAssertEqual(parsed.settings.appLanguage, "en")
+    }
+
+    @MainActor
+    func testBackupParseRejectsInvalidAndFutureVersion() throws {
+        XCTAssertThrowsError(
+            try BackupManager.parse(data: Data("not json".utf8)))
+        XCTAssertThrowsError(
+            try BackupManager.parse(data: Data(#"{"version":99}"#.utf8)))
+        // v1 备份兼容；误塞的 token 字段一律忽略，永不导入。
+        let v1 = #"{"version":1,"token":"secret","trackedItems":[],"blockedRepos":{},"searchHistory":[],"settings":{"mirrorEnabled":true}}"#
+        let parsed = try BackupManager.parse(data: Data(v1.utf8))
+        XCTAssertEqual(parsed.settings.mirrorEnabled, true)
+        XCTAssertNil(parsed.settings.appLanguage)
+        XCTAssertTrue(parsed.softwareSources.isEmpty)
+    }
+
+    func testBackupTrackedMergeAndOverwrite() {
+        let localSelf = tracked(owner: "sngxpro3", repo: "Getipa",
+                                knownTag: "v1.5.8")
+        let localOnly = tracked(repo: "local-only")
+        let localShared = tracked(repo: "shared", knownTag: "v1.0.0")
+        let importedShared = tracked(repo: "shared", knownTag: "v2.0.0")
+        let importedSelf = tracked(owner: "sngxpro3", repo: "Getipa",
+                                   knownTag: "v1.0.0",
+                                   isPaused: true, isMonitoring: false)
+
+        let merged = BackupManager.mergedTrackedItems(
+            local: [localSelf, localOnly, localShared],
+            imported: [importedShared, importedSelf],
+            legacyBetaMigration: false)
+        XCTAssertEqual(Set(merged.items.map(\.id)),
+                       ["sngxpro3/getipa", "owner/local-only", "owner/shared"])
+        XCTAssertEqual(merged.items.first { $0.id == "owner/shared" }?.knownTag,
+                       "v2.0.0")
+        // 本地自身条目不被旧备份覆盖。
+        XCTAssertEqual(merged.items.first { $0.isSelf }?.knownTag, "v1.5.8")
+
+        let overwritten = BackupManager.overwrittenTrackedItems(
+            local: [localSelf, localOnly, localShared],
+            imported: [importedShared],
+            legacyBetaMigration: false)
+        // 本地独有被清掉，自身条目保留。
+        XCTAssertEqual(Set(overwritten.items.map(\.id)),
+                       ["owner/shared", "sngxpro3/getipa"])
+        let keptSelf = overwritten.items.first { $0.isSelf }
+        XCTAssertEqual(keptSelf?.knownTag, "v1.5.8")
+        XCTAssertEqual(keptSelf?.isPaused, false)
+        XCTAssertEqual(keptSelf?.isMonitoring, true)
+
+        // 本地无自身条目时用备份的，并强制恢复监控。
+        let overwrittenNoLocalSelf = BackupManager.overwrittenTrackedItems(
+            local: [localOnly], imported: [importedSelf],
+            legacyBetaMigration: false)
+        XCTAssertEqual(overwrittenNoLocalSelf.items.count, 1)
+        XCTAssertEqual(overwrittenNoLocalSelf.items.first?.isPaused, false)
+        XCTAssertEqual(overwrittenNoLocalSelf.items.first?.isMonitoring, true)
+
+        // 旧备份通道迁移：GitHub 条目迁 beta，软件源条目不动。
+        let legacy = BackupManager.mergedTrackedItems(
+            local: [],
+            imported: [tracked(repo: "a"),
+                       tracked(owner: "source", repo: "x",
+                               sourceURL: "https://example.com/s.json",
+                               sourceAppKey: "k")],
+            legacyBetaMigration: true)
+        XCTAssertEqual(legacy.items[0].channel, .beta)
+        XCTAssertEqual(legacy.items[1].channel, .stable)
+    }
+
+    func testBackupHistoryAndBlockedMergeOverwrite() {
+        let a = storeItem(fullName: "o/a")
+        let b = storeItem(fullName: "o/b")
+        let c = storeItem(fullName: "o/c")
+        let merged = BackupManager.mergedSearchHistory(
+            local: [b, c], imported: [a, b])
+        XCTAssertEqual(merged.items.map(\.id), ["o/a", "o/b", "o/c"])
+        XCTAssertEqual(merged.importedCount, 2)
+        let overwritten = BackupManager.overwrittenSearchHistory(
+            imported: [a, a, b])
+        XCTAssertEqual(overwritten.items.map(\.id), ["o/a", "o/b"])
+
+        XCTAssertEqual(
+            BackupManager.mergedBlockedRepos(
+                local: ["x": "x/old", "y": "y/y"],
+                imported: ["x": "x/new", "": "bad"]),
+            ["x": "x/new", "y": "y/y"])
+        XCTAssertEqual(
+            BackupManager.overwrittenBlockedRepos(
+                imported: ["x": "x/new", "": "bad", "z": ""]),
+            ["x": "x/new"])
+        XCTAssertEqual(BackupManager.validatedAppLanguage("zh-Hant"), "zh-Hant")
+        XCTAssertNil(BackupManager.validatedAppLanguage("ja"))
+        XCTAssertNil(BackupManager.validatedAppLanguage(nil))
+    }
+
+    func testAltSourceExportGitHubDerivedAndSkips() {
+        let good = tracked(owner: "Owner", repo: "My_App",
+                           latestTag: "v2.1.0",
+                           latestAssetURL: "https://example.com/MyApp.ipa")
+        let stale = tracked(repo: "stale", latestTag: "v1",
+                            latestAssetURL: "https://example.com/s.ipa",
+                            latestAssetIsStale: true)
+        let paused = tracked(repo: "paused",
+                             latestAssetURL: "https://example.com/p.ipa",
+                             isPaused: true)
+        let noLink = tracked(repo: "nolink")
+        let duplicate = tracked(
+            owner: "owner", repo: "my_app",
+            latestAssetURL: "https://example.com/dup.ipa")
+        let built = AltSourceExporter.makeExport(
+            tracked: [good, stale, paused, noLink, duplicate])
+        XCTAssertEqual(built.file.apps.count, 1)
+        // 过期、无直链、Bundle ID 重复计跳过；暂停的不导出也不计数。
+        XCTAssertEqual(built.skippedCount, 3)
+        XCTAssertEqual(built.derivedBundleIDCount, 1)
+        let app = built.file.apps[0]
+        XCTAssertEqual(app.bundleIdentifier, "com.getipa.owner.my-app")
+        XCTAssertEqual(app.version, "2.1.0")
+        XCTAssertEqual(app.downloadURL, "https://example.com/MyApp.ipa")
+        XCTAssertEqual(app.versions.first?.downloadURL, app.downloadURL)
+        XCTAssertEqual(built.file.identifier, "com.getipa.monitored")
+        XCTAssertEqual(built.file.featuredApps, [app.bundleIdentifier])
+    }
+
+    func testAltSourceExportSourceAppRealBundleID() throws {
+        let sourceURL = "https://example.com/apps.json"
+        let sourceApp = SourceApp(
+            key: "com.example.real", name: "Real App",
+            bundleIdentifier: "com.example.real",
+            developerName: "Example Dev", subtitle: "Sub",
+            descriptionText: "Desc",
+            iconURL: "https://example.com/icon.png",
+            category: "utilities", tintColor: "#112233",
+            screenshotURLs: ["https://example.com/shot.png"],
+            versions: [SourceVersion(
+                version: "3.0",
+                date: Date(timeIntervalSince1970: 1_800_000_000),
+                notes: "Notes",
+                downloadURL: "https://example.com/real.ipa",
+                size: 12_345,
+                sha256: String(repeating: "a", count: 64))])
+        let item = tracked(owner: "source", repo: "abc123", knownTag: "2.0",
+                           sourceURL: sourceURL,
+                           sourceAppKey: "com.example.real",
+                           bundleIdentifier: "com.example.real",
+                           sourceDownloadURL: "https://example.com/old.ipa")
+        let built = AltSourceExporter.makeExport(
+            tracked: [item],
+            sourceAppsByKey: [sourceURL + "|com.example.real": sourceApp],
+            sourceNamesByURL: [sourceURL: "Example Source"])
+        XCTAssertEqual(built.file.apps.count, 1)
+        XCTAssertEqual(built.skippedCount, 0)
+        XCTAssertEqual(built.derivedBundleIDCount, 0)
+        let app = built.file.apps[0]
+        XCTAssertEqual(app.bundleIdentifier, "com.example.real")
+        XCTAssertEqual(app.name, "Real App")
+        XCTAssertEqual(app.developerName, "Example Dev")
+        XCTAssertEqual(app.version, "3.0")
+        XCTAssertEqual(app.downloadURL, "https://example.com/real.ipa")
+        XCTAssertEqual(app.size, 12_345)
+        XCTAssertEqual(app.tintColor, "#112233")
+        XCTAssertEqual(app.screenshots, ["https://example.com/shot.png"])
+        XCTAssertEqual(app.versions.first?.sha256,
+                       String(repeating: "a", count: 64))
+        XCTAssertNotNil(app.versionDate)
+
+        // 生成 JSON 结构含 AltStore 标准键，可被自有解析口径读回。
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(built.file)
+        let object = try JSONSerialization.jsonObject(with: data)
+            as? [String: Any]
+        XCTAssertEqual(object?["identifier"] as? String,
+                       "com.getipa.monitored")
+        let apps = object?["apps"] as? [[String: Any]]
+        XCTAssertEqual(apps?.first?["bundleIdentifier"] as? String,
+                       "com.example.real")
+        let versions = apps?.first?["versions"] as? [[String: Any]]
+        XCTAssertEqual(versions?.first?["downloadURL"] as? String,
+                       "https://example.com/real.ipa")
+    }
+
+    func testDerivedBundleIdentifierSanitizes() {
+        XCTAssertEqual(
+            AltSourceExporter.derivedBundleIdentifier(
+                owner: "3uFPSync", repo: "My.App_2"),
+            "com.getipa.a3ufpsync.my-app-2")
+        XCTAssertEqual(
+            AltSourceExporter.derivedBundleIdentifier(owner: "", repo: ""),
+            "com.getipa.app.app")
+    }
+
+    // MARK: 在线订阅源（v1.5.9）
+
+    func testOnlineSourceFingerprintStableAndSensitive() {
+        let a = OnlineSourceManager.fingerprint(of: Data("{\"a\":1}".utf8))
+        let b = OnlineSourceManager.fingerprint(of: Data("{\"a\":1}".utf8))
+        let c = OnlineSourceManager.fingerprint(of: Data("{\"a\":2}".utf8))
+        XCTAssertEqual(a, b)
+        XCTAssertNotEqual(a, c)
+        XCTAssertEqual(a.count, 64)
+    }
+
+    func testOnlineSourceGistRawURL() {
+        XCTAssertEqual(
+            OnlineSourceManager.gistRawURL(owner: "sngxpro3", gistID: "abc123"),
+            "https://gist.githubusercontent.com/sngxpro3/abc123/raw/getipa-source.json")
+    }
+
+    func testOnlineSourceAnonymousIDParsing() {
+        XCTAssertEqual(
+            OnlineSourceManager.anonymousID(
+                locationHeader: "https://superjsonblob.com/api/jsonBlob/xyz789",
+                body: Data()),
+            "xyz789")
+        XCTAssertEqual(
+            OnlineSourceManager.anonymousID(
+                locationHeader: nil,
+                body: Data("{\"id\":\"id42\"}".utf8)),
+            "id42")
+        XCTAssertEqual(
+            OnlineSourceManager.anonymousID(
+                locationHeader: nil,
+                body: Data("{\"_id\":123}".utf8)),
+            "123")
+        XCTAssertNil(OnlineSourceManager.anonymousID(
+            locationHeader: "https://superjsonblob.com/api/jsonBlob",
+            body: Data("{}".utf8)))
+        XCTAssertEqual(
+            OnlineSourceManager.anonymousURL(id: "xyz789"),
+            "https://superjsonblob.com/api/jsonBlob/xyz789")
+    }
+
+    func testOnlineSourceScopesContainGist() {
+        XCTAssertTrue(OnlineSourceManager.scopesContainGist("repo, gist"))
+        XCTAssertTrue(OnlineSourceManager.scopesContainGist("gist"))
+        XCTAssertFalse(OnlineSourceManager.scopesContainGist("repo, read:user"))
+        XCTAssertFalse(OnlineSourceManager.scopesContainGist(nil))
+        XCTAssertFalse(OnlineSourceManager.scopesContainGist(""))
+    }
+
+    func testOnlineSourceStateCodableRoundTrip() throws {
+        let state = OnlineSourceState(
+            hosting: .gist,
+            urlString: "https://gist.githubusercontent.com/o/1/raw/getipa-source.json",
+            remoteID: "1", owner: "o", fingerprint: "abc",
+            lastSyncAt: Date(timeIntervalSince1970: 1_800_000_000),
+            lastError: nil)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(
+            OnlineSourceState.self, from: encoder.encode(state))
+        XCTAssertEqual(decoded.hosting, .gist)
+        XCTAssertEqual(decoded.urlString, state.urlString)
+        XCTAssertEqual(decoded.fingerprint, "abc")
+        XCTAssertEqual(decoded.lastSyncAt, state.lastSyncAt)
+    }
 }

@@ -101,7 +101,7 @@ final class GitHubAPI {
     private func makeRequest(url: URL, etag: String? = nil) -> URLRequest {
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("Getipa/1.5.7 (iOS; +https://github.com/sngxpro3/Getipa)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Getipa/1.5.9 (iOS; +https://github.com/sngxpro3/Getipa)", forHTTPHeaderField: "User-Agent")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         if let token = KeychainStore.loadToken() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -396,7 +396,7 @@ final class GitHubAPI {
         }
         var request = URLRequest(url: url)
         request.setValue("application/atom+xml", forHTTPHeaderField: "Accept")
-        request.setValue("Getipa/1.5.7 (iOS)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Getipa/1.5.9 (iOS)", forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 20
         let data: Data
         let response: URLResponse

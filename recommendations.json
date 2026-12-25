@@ -9,88 +9,95 @@
       "order": 1
     },
     {
+      "owner": "LinkPass888",
+      "repo": "LiveContainer",
+      "note": "少年歌行重点推荐：免越狱多开容器，在沙盒内运行多个 IPA、数据隔离，配合开发证书签名使用；适合多开与测试，删除容器即清数据。",
+      "category": "系统工具",
+      "order": 2
+    },
+    {
       "owner": "sngxpro3",
       "repo": "t9-dialer",
       "note": "少年歌行pro 自研的 T9 拼音拨号器，首字母与全拼双方案找联系人，侧载党必备。",
       "category": "工具",
-      "order": 2
+      "order": 3
     },
     {
       "owner": "LinkPass888",
       "repo": "Fila",
       "note": "免越狱文件管理器：整理/搜索、SMB、应用浏览、文本与 Mach-O 编辑、压缩包、WebDAV 共享、属性与防删；三模式沙盒逃逸（worse_query/hotd0g 自动回退）、blobswap token、bundle id 搜索。需 iOS 18+，三扩展同一 App Group。",
       "category": "文件管理",
-      "order": 3
+      "order": 4
     },
     {
       "owner": "blackpaw-studio",
       "repo": "appwright",
       "note": "在 iPhone 上写并编译 SwiftUI 应用：内置真 Swift 编译器本机编译、独立运行，崩溃只崩子应用；可加桌面、换图标、导出 IPA、引 GitHub Swift 包；可选 AI Agent（自带 Anthropic/OpenAI/DeepSeek/OpenRouter 或本地模型 Key）自动写码、编译、看报错自修复。需 iOS 17+（iOS 27 适配最佳）、SideStore/AltStore Classic 安装（勿装进 LiveContainer）、自备签名证书，首次需下约 309MB iOS SDK。",
       "category": "开发工具",
-      "order": 4
+      "order": 5
     },
     {
       "owner": "iosjs520",
       "repo": "JuheAssistant",
       "note": "聚合助手：免越狱 iPhone 系统工具（hotd0g 沙盒逃逸），状态栏/图标/角标/铃声/微信玻璃/容器管理，iOS 17.0+ 自签名可用。",
       "category": "系统工具",
-      "order": 5
+      "order": 6
     },
     {
       "owner": "Alex0510",
       "repo": "ipadn",
       "note": "原版 ipadn 的二改项目，持续更新维护：App Store IPA 搜索下载，支持历史版本与已下架应用抓取。",
       "category": "下载工具",
-      "order": 6
+      "order": 7
     },
     {
       "owner": "YangJiiii",
       "repo": "blobswap",
       "note": "iOS 17.0–27.3 沙盒逃逸激活助手（hotd0g），为其他应用开启沙盒外文件访问；需带 Siri 权限的付费证书，免费证书不可用。 hotd0g v1.1 现已更新。只需激活一次，之后使用 hotd0g 的工具就无需使用与你的签名证书绑定的精确 Bundle ID。",
       "category": "系统工具",
-      "order": 7
+      "order": 8
     },
     {
       "owner": "LinkPass888",
       "repo": "AirBeep",
       "note": "自定义 iPhone 录音提示音，通话录音不再尴尬出声，小而美的侧载工具。",
       "category": "工具",
-      "order": 8
+      "order": 9
     },
     {
       "owner": "huami1314",
       "repo": "WCLab",
       "note": "微信实验室：在 iPhone 上开关微信灰度实验，不注入、不重签、不越狱。",
       "category": "微信工具",
-      "order": 9
+      "order": 10
     },
     {
       "owner": "mengangs",
       "repo": "ipadn",
       "note": "经典 App Store IPA 下载安装器，抓取应用安装包与旧版本的好帮手。",
       "category": "下载工具",
-      "order": 10
+      "order": 11
     },
     {
       "owner": "kolbicz",
       "repo": "WQFiles",
       "note": "免越狱文件浏览器，应用数据管理与缓存清理，iOS 15 到 27 都能用。",
       "category": "文件管理",
-      "order": 11
+      "order": 12
     },
     {
       "owner": "huami1314",
       "repo": "Facet",
       "note": "钱包卡面、状态栏与系统界面自定义美化，让 iPhone 更有个性。",
       "category": "系统美化",
-      "order": 12
+      "order": 13
     },
     {
       "owner": "iiranlin",
       "repo": "CatLoc",
       "note": "iPhone 虚拟定位工具，支持外设硬件定位，位置随心切换。",
       "category": "虚拟定位",
-      "order": 13
+      "order": 14
     }
   ]
 }

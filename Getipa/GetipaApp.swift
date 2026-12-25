@@ -63,6 +63,8 @@ struct GetipaApp: App {
             }
             if phase == .active {
                 Task { await ShortcutCenterStore.shared.check() }
+                // 在线订阅源自动同步（指纹未变不上传，失败静默记状态）。
+                Task { await OnlineSourceManager.shared.syncIfNeeded() }
             }
         }
     }

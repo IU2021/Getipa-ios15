@@ -912,8 +912,7 @@ final class IPAInfoStore: ObservableObject {
         }
     }
 }
-
-// MARK: - iOS 15 兼容垫片（v1.5.7 同步改造）
+// MARK: - iOS 15 兼容垫片（v1.5.9 同步改造）
 // 上游以 iOS 16 为部署目标；以下垫片在 iOS 15 上提供等价/降级行为：
 // NavigationStack->NavigationView(stack)，宽屏分栏->左右并排，
 // ShareLink->系统分享面板，LabeledContent->左右行，
@@ -993,6 +992,10 @@ struct ShareLink<Label: View>: View {
     @State private var showShare = false
     init(item: String, @ViewBuilder label: () -> Label) {
         self.item = item
+        self.label = label()
+    }
+    init(item: URL, @ViewBuilder label: () -> Label) {
+        self.item = item.absoluteString
         self.label = label()
     }
     var body: some View {

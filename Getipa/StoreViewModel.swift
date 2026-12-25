@@ -1786,6 +1786,11 @@ enum HotBlockStore {
         all.removeValue(forKey: id)
         UserDefaults.standard.set(all, forKey: key)
     }
+
+    /// 整体替换屏蔽名单（v1.5.8 备份导入合并/全覆盖共用），空字典即清空。
+    static func replaceAll(_ all: [String: String]) {
+        UserDefaults.standard.set(all, forKey: key)
+    }
 }
 
 // MARK: - 热门精选本地缓存

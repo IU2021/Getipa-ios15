@@ -757,7 +757,7 @@ enum SourceLink {
 // MARK: - 源服务（预览 / 刷新 / 指纹）
 
 enum SourceService {
-    private static let userAgent = "Getipa/1.5.7 (iOS)"
+    private static let userAgent = "Getipa/1.5.9 (iOS)"
     private static let maxResponseBytes = 5 * 1024 * 1024
     private static let maxWebApps = 50
     private static let headConcurrency = 4
@@ -1782,6 +1782,51 @@ final class SourceStore: ObservableObject {
         for source in incoming {
             LibraryStore.shared.migrateTrackedToCustomSource(source)
         }
+    }
+
+    /// 挂载「我的在线源」（v1.5.9）：按地址去重加入自定义源列表，
+    /// 链接变更时移除旧地址挂载。不做收藏/监控迁移，避免源内应用
+    /// 反向改写监控条目形成反馈环；挂载后异步刷新填充应用列表，
+    /// 刷新失败保留空列表与 lastError，列表页自动刷新会再试。
+    func mountOnlineSource(urlString: String, previousURLString: String?) {
+        if let previousURLString,
+           previousURLString.lowercased() != urlString.lowercased() {
+            sources.removeAll { $0.id == previousURLString.lowercased() }
+        }
+        let mounted = SoftwareSource(
+            url: urlString,
+            name: "Getipa 监控项目（我的在线源）",
+            kind: .json,
+            subtitle: "由 Getipa 在线订阅生成",
+            tintColor: "#7C3AED",
+            isEnabled: true)
+        if let index = sources.firstIndex(where: { $0.id == mounted.id }) {
+            // 保留已刷新的应用缓存，只更新名称/副标题标记。
+            sources[index].name = mounted.name
+            sources[index].subtitle = mounted.subtitle
+            sources[index].isEnabled = true
+        } else {
+            sources.append(mounted)
+        }
+        persist()
+        if let current = sources.first(where: { $0.id == mounted.id }) {
+            Task { await refresh(current) }
+        }
+    }
+
+    /// 停用在线源时移除挂载（只删本地源列表条目，不动远程托管）。
+    func removeOnlineSource(urlString: String) {
+        sources.removeAll { $0.id == urlString.lowercased() }
+        persist()
+    }
+
+    /// 全覆盖导入（v1.5.8）：整体替换软件源列表，同 id 只留第一条，
+    /// 空数组即清空。不做收藏/监控迁移——全覆盖的监控条目同出自
+    /// 同一份备份、与源列表本就一致，迁移反而可能把内存旧状态写回。
+    func replaceSources(_ incoming: [SoftwareSource]) {
+        var seen = Set<String>()
+        sources = incoming.filter { seen.insert($0.id).inserted }
+        persist()
     }
 
     // MARK: 持久化
